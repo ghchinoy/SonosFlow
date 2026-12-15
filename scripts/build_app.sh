@@ -58,6 +58,12 @@ cat <<EOF > "$APP_DIR/Contents/Info.plist"
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>
     <true/>
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>SonosFlow discovers and controls Sonos speakers on your local network.</string>
+    <key>NSBonjourServices</key>
+    <array>
+        <string>_sonos._tcp</string>
+    </array>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsArbitraryLoads</key>
@@ -68,6 +74,40 @@ cat <<EOF > "$APP_DIR/Contents/Info.plist"
 </dict>
 </plist>
 EOF
+
+# Resolve a stable code-signing identity so macOS Local Network privacy grants
+# persist across rebuilds (ad-hoc signatures change CDHash on every build).
+resolve_codesign_identity() {
+    if [ -n "${CODESIGN_IDENTITY:-}" ]; then
+        echo "$CODESIGN_IDENTITY"
+        return 0
+    fi
+
+    local identities
+    identities="$(security find-identity -v -p codesigning 2>/dev/null || true)"
+
+    local pattern hash
+    for pattern in "Apple Development:" "Developer ID Application:" "SonosFlow Local Dev"; do
+        hash="$(printf '%s\n' "$identities" | grep -F "$pattern" | head -n 1 | awk '{print $2}')"
+        if [ -n "$hash" ]; then
+            echo "$hash"
+            return 0
+        fi
+    done
+
+    echo "-"
+}
+
+SIGN_ID="$(resolve_codesign_identity)"
+if [ "$SIGN_ID" = "-" ]; then
+    echo "⚠️  No Apple Development / Developer ID / 'SonosFlow Local Dev' signing identity found; using ad-hoc signature (-)."
+    echo "   Note: macOS 15+ may reset Local Network permission after ad-hoc rebuilds."
+    echo "   Tip: Install an Apple Development cert via Xcode or set CODESIGN_IDENTITY."
+else
+    echo "🔐 Signing $APP_NAME with identity: $SIGN_ID"
+fi
+
+codesign --force --deep --sign "$SIGN_ID" "$APP_DIR"
 
 touch "$APP_DIR"
 echo "✅ Ready: $APP_NAME"

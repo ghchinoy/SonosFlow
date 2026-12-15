@@ -1175,6 +1175,109 @@ final class SonosFlowTests: XCTestCase {
         try? await Task.sleep(nanoseconds: 250_000_000)
         XCTAssertEqual(mock.lastSetPlayerVolume?["P_KITCHEN"], 42)
     }
+
+    // MARK: - Null-Safe Collection Decoding & Local Network Diagnostics
+
+    func testNullCollectionDecoding() throws {
+        let decoder = JSONDecoder()
+
+        let speakers = try decoder.decode(
+            ListSpeakersResult.self,
+            from: #"{"count":0,"speakers":null}"#.data(using: .utf8)!
+        )
+        XCTAssertEqual(speakers.count, 0)
+        XCTAssertTrue(speakers.speakers.isEmpty)
+
+        let topology = try decoder.decode(
+            TopologyResult.self,
+            from: #"{"count":0,"groups":null}"#.data(using: .utf8)!
+        )
+        XCTAssertEqual(topology.count, 0)
+        XCTAssertTrue(topology.groups.isEmpty)
+
+        let queue = try decoder.decode(
+            QueueResult.self,
+            from: #"{"items":null,"returned":0,"total_matches":0,"start_index":0}"#.data(using: .utf8)!
+        )
+        XCTAssertTrue(queue.items.isEmpty)
+        XCTAssertEqual(queue.totalMatches, 0)
+
+        let favorites = try decoder.decode(
+            ListFavoritesResult.self,
+            from: #"{"count":0,"favorites":null}"#.data(using: .utf8)!
+        )
+        XCTAssertEqual(favorites.count, 0)
+        XCTAssertTrue(favorites.favorites.isEmpty)
+    }
+
+    @MainActor
+    func testLocalNetworkBlockedDetection() async {
+        let mock = MockSonosService()
+        mock.speakersToReturn = [
+            SonosDevice(name: "Office", ip: "192.168.4.99", rinconID: "RINCON_1", modelName: "Sonos Play:1", generation: "S2", isRenderer: true),
+            SonosDevice(name: "Move 2", ip: "192.168.4.120", rinconID: "RINCON_2", modelName: "Sonos Move 2", generation: "S2", isRenderer: true)
+        ]
+        mock.topologyFailIPs = ["192.168.4.99", "192.168.4.120"]
+        mock.topologyErrorMessage = #"failed to read zone group state from 192.168.4.99 (and cached fallbacks): Post "http://192.168.4.99:1400/ZoneGroupTopology/Control": dial tcp 192.168.4.99:1400: connect: no route to host"#
+
+        let defaults = UserDefaults(suiteName: "LocalNetworkBlockedTest")!
+        defaults.removePersistentDomain(forName: "LocalNetworkBlockedTest")
+        let coordinator = SonosCoordinator(sonosService: mock, settings: AppSettings(defaults: defaults))
+        coordinator.serverStatus = .connected(serverInfo: MCPServerInfo(name: "homectl-sonos"), tools: [])
+
+        await coordinator.refreshAll(forceNetworkScan: false)
+
+        XCTAssertTrue(coordinator.isLocalNetworkBlocked)
+        XCTAssertEqual(mock.listSpeakersRefreshCount, 0, "Should not run mDNS rescan when macOS Local Network privacy blocks LAN sockets")
+        XCTAssertTrue(coordinator.errorMessage?.contains("Local Network") == true)
+        XCTAssertEqual(coordinator.consecutiveDiscoveryFailures, 1)
+    }
+
+    @MainActor
+    func testStaleCachedIPsTriggerAutoRescan() async {
+        let mock = MockSonosService()
+        mock.speakersToReturn = [
+            SonosDevice(name: "Move 2", ip: "192.168.4.120", rinconID: "RINCON_MOVE", modelName: "Sonos Move 2", generation: "S2", isRenderer: true)
+        ]
+        mock.refreshedSpeakersToReturn = [
+            SonosDevice(name: "Move 2", ip: "192.168.4.44", rinconID: "RINCON_MOVE", modelName: "Sonos Move 2", generation: "S2", isRenderer: true)
+        ]
+        mock.topologyFailIPs = ["192.168.4.120"]
+        mock.topologyErrorMessage = "dial tcp 192.168.4.120:1400: i/o timeout"
+        mock.topologyToReturn = TopologyResult(count: 1, groups: [
+            TopologyGroup(
+                id: "RINCON_MOVE:1",
+                coordinatorUUID: "RINCON_MOVE",
+                isPair: false,
+                members: [
+                    TopologyMember(uuid: "RINCON_MOVE", roomName: "Move 2", ip: "192.168.4.44", isCoordinator: true)
+                ]
+            )
+        ])
+
+        let defaults = UserDefaults(suiteName: "StaleIPRescanTest")!
+        defaults.removePersistentDomain(forName: "StaleIPRescanTest")
+        let coordinator = SonosCoordinator(sonosService: mock, settings: AppSettings(defaults: defaults))
+        coordinator.serverStatus = .connected(serverInfo: MCPServerInfo(name: "homectl-sonos"), tools: [])
+
+        await coordinator.refreshAll(forceNetworkScan: false)
+
+        XCTAssertEqual(mock.listSpeakersRefreshCount, 1)
+        XCTAssertFalse(coordinator.isLocalNetworkBlocked)
+        XCTAssertEqual(coordinator.groups.count, 1)
+        XCTAssertEqual(coordinator.groups.first?.coordinatorIP, "192.168.4.44")
+        XCTAssertNil(coordinator.errorMessage)
+        XCTAssertEqual(coordinator.consecutiveDiscoveryFailures, 0)
+    }
+
+    func testDiscoveryPollIntervalBackoff() {
+        XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: false, consecutiveFailures: 0), 4.0)
+        XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: false, consecutiveFailures: 1), 8.0)
+        XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: false, consecutiveFailures: 2), 16.0)
+        XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: false, consecutiveFailures: 3), 30.0)
+        XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: false, consecutiveFailures: 10), 30.0)
+        XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: true, consecutiveFailures: 0), 6.0)
+    }
 }
 
 // MARK: - Mock Backend Definition
@@ -1250,7 +1353,10 @@ class MockSonosBackend: SonosBackend, @unchecked Sendable {
 
 class MockSonosService: SonosService, @unchecked Sendable {
     var speakersToReturn: [SonosDevice] = []
+    var refreshedSpeakersToReturn: [SonosDevice]? = nil
+    var listSpeakersRefreshCount: Int = 0
     var topologyFailIPs: Set<String> = []
+    var topologyErrorMessage: String? = nil
     var topologyToReturn: TopologyResult?
     var nowPlayingToReturn: NowPlayingResult?
     var queueBatches: [Int: QueueResult] = [:]
@@ -1260,12 +1366,19 @@ class MockSonosService: SonosService, @unchecked Sendable {
     var lastRemovedTrack: Int?
 
     override func listSpeakers(refresh: Bool = false) async throws -> [SonosDevice] {
+        if refresh {
+            listSpeakersRefreshCount += 1
+            if let refreshed = refreshedSpeakersToReturn {
+                return refreshed
+            }
+        }
         return speakersToReturn
     }
 
     override func getTopology(ip: String) async throws -> TopologyResult {
         if topologyFailIPs.contains(ip) {
-            throw NSError(domain: "Mock", code: 500, userInfo: [NSLocalizedDescriptionKey: "Simulated failure for \(ip)"])
+            let msg = topologyErrorMessage ?? "Simulated failure for \(ip)"
+            throw NSError(domain: "Mock", code: 500, userInfo: [NSLocalizedDescriptionKey: msg])
         }
         if let top = topologyToReturn {
             return top

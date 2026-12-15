@@ -211,7 +211,7 @@ sonos-swift-mcp/
 │       └── main.swift
 │
 └── Tests/
-    └── SonosFlowTests/               # Unit test suite (43 tests with MockSonosService & MockSonosBackend)
+    └── SonosFlowTests/               # Unit test suite (47 tests with MockSonosService & MockSonosBackend)
         └── SonosFlowTests.swift
 ```
 
@@ -247,7 +247,7 @@ sonos-swift-mcp/
 ```bash
 make test
 ```
-Executes the full unit test suite (43 tests) using `MockSonosService` and `MockSonosBackend` covering topology candidate failover (Move 2 -> Play:1), multi-page queue pagination (188+ tracks), optimistic mutation rollbacks on server errors, volume jitter debouncing, mute state restoration, preset persistence, engine switching, dynamic schema inspection (control-bjv & dynamic grouping), shuffle/repeat toggling, Keychain/OAuth/URL security invariants, and live cloud JSON fixture parsing.
+Executes the full unit test suite (47 tests) using `MockSonosService` and `MockSonosBackend` covering topology candidate failover (Move 2 -> Play:1), null-safe collection decoding, macOS Local Network block detection, stale-IP auto-rescan, polling backoff, multi-page queue pagination (188+ tracks), optimistic mutation rollbacks on server errors, volume jitter debouncing, mute state restoration, preset persistence, engine switching, dynamic schema inspection (control-bjv & dynamic grouping), shuffle/repeat toggling, Keychain/OAuth/URL security invariants, and live cloud JSON fixture parsing.
 
 ### Running the Live Local Spike
 ```bash

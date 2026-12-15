@@ -92,9 +92,23 @@ public struct MainSplitView: View {
                         Text(error)
                             .font(.caption)
                             .foregroundColor(.primary)
-                            .lineLimit(2)
+                            .lineLimit(3)
                         Spacer()
-                        if coordinator.backend.engine == .cloud {
+                        if coordinator.isLocalNetworkBlocked && coordinator.backend.engine == .local {
+                            Button("Open Local Network Settings") {
+                                if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork") {
+                                    NSWorkspace.shared.open(url)
+                                }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+
+                            Button("Use Cloud") {
+                                Task { await coordinator.switchEngine(to: .cloud) }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        } else if coordinator.backend.engine == .cloud {
                             Button("Sign In") {
                                 showingSettings = true
                             }

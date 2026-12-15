@@ -65,7 +65,7 @@ install: app
 	@mkdir -p "$(INSTALL_DIR)"
 	@rm -rf "$(INSTALL_DIR)/SonosFlow.app"
 	@ditto SonosFlow.app "$(INSTALL_DIR)/SonosFlow.app"
-	@codesign --force --deep --sign - "$(INSTALL_DIR)/SonosFlow.app" 2>/dev/null || true
+	@codesign --verify --deep --strict "$(INSTALL_DIR)/SonosFlow.app"
 	@if [ -x "$(LSREGISTER)" ]; then \
 		"$(LSREGISTER)" -f "$(INSTALL_DIR)/SonosFlow.app"; \
 	fi

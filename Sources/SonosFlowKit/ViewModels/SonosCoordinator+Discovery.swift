@@ -35,6 +35,16 @@ extension SonosCoordinator {
         return orderedIPs.filter { !$0.isEmpty }
     }
 
+    /// Returns true when an error indicates macOS Local Network privacy blocked LAN access (e.g. `EHOSTUNREACH` / `EPERM`).
+    public nonisolated static func isLocalNetworkBlockedError(_ error: Error) -> Bool {
+        let msg = error.localizedDescription.lowercased()
+        return msg.contains("no route to host")
+            || msg.contains("ehostunreach")
+            || msg.contains("host is unreachable")
+            || msg.contains("operation not permitted")
+            || msg.contains("eperm")
+    }
+
     public func refreshAll(forceNetworkScan: Bool = false) async {
         guard serverStatus.isConnected else { return }
 
@@ -78,7 +88,10 @@ extension SonosCoordinator {
                     await refreshActiveGroupData(group: active)
                 }
                 errorMessage = nil
+                isLocalNetworkBlocked = false
+                consecutiveDiscoveryFailures = 0
             } catch {
+                consecutiveDiscoveryFailures += 1
                 if groups.isEmpty {
                     errorMessage = "Failed to discover Sonos cloud groups: \(error.localizedDescription)"
                 }
@@ -99,41 +112,75 @@ extension SonosCoordinator {
                 }
             }
             guard !speakers.isEmpty else {
+                consecutiveDiscoveryFailures += 1
                 if groups.isEmpty {
-                    errorMessage = "No Sonos speakers discovered on the local network."
+                    if isLocalNetworkBlocked {
+                        errorMessage = "macOS Local Network access is blocked for SonosFlow. Enable Local Network in System Settings → Privacy & Security → Local Network, then relaunch."
+                    } else {
+                        errorMessage = "No Sonos speakers discovered on the local network. Verify Local Network permission in System Settings if speakers are online."
+                    }
                 }
                 return
             }
 
-            let candidateIPs = Self.prioritizeSeedSpeakers(
-                speakers: speakers,
-                activeCoordinatorIP: selectedGroup?.coordinatorIP
-            )
+            func probeTopology(for devices: [SonosDevice]) async -> (topology: TopologyResult?, lastError: Error?, allBlocked: Bool, candidateCount: Int) {
+                let candidateIPs = Self.prioritizeSeedSpeakers(
+                    speakers: devices,
+                    activeCoordinatorIP: selectedGroup?.coordinatorIP
+                )
+                var lastErr: Error? = nil
+                var allBlocked = !candidateIPs.isEmpty
 
-            var topology: TopologyResult? = nil
-            var lastError: Error? = nil
+                for ip in candidateIPs {
+                    do {
+                        let result = try await sonosService.getTopology(ip: ip)
+                        return (result, nil, false, candidateIPs.count)
+                    } catch {
+                        lastErr = error
+                        if !Self.isLocalNetworkBlockedError(error) {
+                            allBlocked = false
+                        }
+                        AppLogger.shared.warning("Topology query failed on \(ip), failing over to next speaker: \(error)", category: "COORDINATOR")
+                    }
+                }
+                return (nil, lastErr, allBlocked, candidateIPs.count)
+            }
 
-            for ip in candidateIPs {
-                do {
-                    topology = try await sonosService.getTopology(ip: ip)
-                    break
-                } catch {
-                    lastError = error
-                    AppLogger.shared.warning("Topology query failed on \(ip), failing over to next speaker: \(error)", category: "COORDINATOR")
+            var probe = await probeTopology(for: speakers)
+
+            // If cached speaker IPs all failed for non-permission reasons (e.g. DHCP reassignment),
+            // attempt one active mDNS rescan before surfacing the failure.
+            if probe.topology == nil, !probe.allBlocked, !forceNetworkScan {
+                AppLogger.shared.log("All \(probe.candidateCount) cached speakers unreachable; running active network rescan...", category: "COORDINATOR")
+                if let refreshedSpeakers = try? await sonosService.listSpeakers(refresh: true), !refreshedSpeakers.isEmpty {
+                    let retryProbe = await probeTopology(for: refreshedSpeakers)
+                    if retryProbe.topology != nil || retryProbe.lastError != nil {
+                        probe = retryProbe
+                    }
                 }
             }
 
-            guard let topology = topology else {
-                if let err = lastError {
+            guard let topology = probe.topology else {
+                consecutiveDiscoveryFailures += 1
+                if probe.allBlocked {
+                    isLocalNetworkBlocked = true
+                    if groups.isEmpty {
+                        errorMessage = "macOS Local Network access is blocked for SonosFlow. Enable Local Network in System Settings → Privacy & Security → Local Network, then relaunch."
+                    }
+                    AppLogger.shared.error("All \(probe.candidateCount) candidate speakers failed with Local Network block (no route to host). Check System Settings → Privacy & Security → Local Network.", category: "COORDINATOR")
+                } else if let err = probe.lastError {
+                    isLocalNetworkBlocked = false
                     if groups.isEmpty {
                         errorMessage = "Failed to connect to Sonos speakers: \(err.localizedDescription)"
                     }
-                    AppLogger.shared.error("All \(candidateIPs.count) candidate speakers failed for topology: \(err)", category: "COORDINATOR")
+                    AppLogger.shared.error("All \(probe.candidateCount) candidate speakers failed for topology: \(err)", category: "COORDINATOR")
                 }
                 return
             }
 
             self.groups = topology.groups
+            self.isLocalNetworkBlocked = false
+            self.consecutiveDiscoveryFailures = 0
             AppLogger.shared.log("Discovered \(topology.groups.count) Sonos groups", category: "COORDINATOR")
 
             for group in topology.groups {
@@ -162,6 +209,7 @@ extension SonosCoordinator {
             }
             errorMessage = nil
         } catch {
+            consecutiveDiscoveryFailures += 1
             if groups.isEmpty {
                 errorMessage = "Failed to refresh Sonos topology: \(error.localizedDescription)"
             }

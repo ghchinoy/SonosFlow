@@ -64,6 +64,17 @@ public struct SonosDevice: Codable, Identifiable, Hashable, Sendable {
 public struct ListSpeakersResult: Codable, Sendable {
     public let count: Int
     public let speakers: [SonosDevice]
+
+    public init(count: Int, speakers: [SonosDevice]) {
+        self.count = count
+        self.speakers = speakers
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.count = try container.decodeIfPresent(Int.self, forKey: .count) ?? 0
+        self.speakers = try container.decodeIfPresent([SonosDevice].self, forKey: .speakers) ?? []
+    }
 }
 
 // MARK: - Topology
@@ -179,6 +190,12 @@ public struct TopologyResult: Codable, Sendable {
     public init(count: Int, groups: [TopologyGroup]) {
         self.count = count
         self.groups = groups
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.count = try container.decodeIfPresent(Int.self, forKey: .count) ?? 0
+        self.groups = try container.decodeIfPresent([TopologyGroup].self, forKey: .groups) ?? []
     }
 }
 
@@ -434,6 +451,14 @@ public struct QueueResult: Codable, Sendable {
         case totalMatches = "total_matches"
         case startIndex = "start_index"
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.items = try container.decodeIfPresent([QueueItem].self, forKey: .items) ?? []
+        self.returned = try container.decodeIfPresent(Int.self, forKey: .returned) ?? 0
+        self.totalMatches = try container.decodeIfPresent(Int.self, forKey: .totalMatches) ?? 0
+        self.startIndex = try container.decodeIfPresent(Int.self, forKey: .startIndex) ?? 0
+    }
 }
 
 // MARK: - Favorites
@@ -496,6 +521,12 @@ public struct ListFavoritesResult: Codable, Sendable {
     public init(count: Int, favorites: [SonosFavorite]) {
         self.count = count
         self.favorites = favorites
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.count = try container.decodeIfPresent(Int.self, forKey: .count) ?? 0
+        self.favorites = try container.decodeIfPresent([SonosFavorite].self, forKey: .favorites) ?? []
     }
 }
 

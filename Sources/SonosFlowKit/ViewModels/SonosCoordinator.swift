@@ -25,6 +25,7 @@ public final class SonosCoordinator: ObservableObject {
     @Published public var showingStreamPlayer: Bool = false
     @Published public var showingClearQueueConfirmation: Bool = false
     @Published public var errorMessage: String? = nil
+    @Published public var isLocalNetworkBlocked: Bool = false
     @Published public var capabilities: ServerCapabilities = .localDefault
     @Published public var backend: any SonosBackend
 
@@ -46,6 +47,7 @@ public final class SonosCoordinator: ObservableObject {
     var memberVolumeDebounceTasks: [String: Task<Void, Never>] = [:]
     var lastUserVolumeChangeTime: Date = .distantPast
     var previousVolume: Double = 20.0
+    var consecutiveDiscoveryFailures: Int = 0
 
     public init(
         backend: any SonosBackend,
@@ -146,6 +148,8 @@ public final class SonosCoordinator: ObservableObject {
         self.upNextTrack = nil
         self.queueItems = []
         self.queueTotalMatches = 0
+        self.isLocalNetworkBlocked = false
+        self.consecutiveDiscoveryFailures = 0
 
         await connectAndInitialize()
     }
@@ -163,9 +167,10 @@ public final class SonosCoordinator: ObservableObject {
             let (serverInfo, tools) = try await backend.connect()
             self.capabilities = backend.capabilities
             serverStatus = .connected(serverInfo: serverInfo, tools: tools)
+            self.consecutiveDiscoveryFailures = 0
+            self.isLocalNetworkBlocked = false
             AppLogger.shared.log("Reloaded \(serverInfo.name) with \(tools.count) tools", category: "COORDINATOR")
             await refreshAll(forceNetworkScan: false)
-            errorMessage = nil
         } catch {
             serverStatus = .error(error.localizedDescription)
             errorMessage = "Failed to reload: \(error.localizedDescription)"
@@ -176,14 +181,31 @@ public final class SonosCoordinator: ObservableObject {
 
     // MARK: - Background Polling
 
+    /// Computes the next polling delay, applying capped exponential backoff when discovery repeatedly fails.
+    public nonisolated static func discoveryPollInterval(
+        baseInterval: TimeInterval,
+        isCloud: Bool,
+        consecutiveFailures: Int
+    ) -> TimeInterval {
+        let base = isCloud ? max(6.0, baseInterval) : max(2.0, baseInterval)
+        guard consecutiveFailures > 0 else { return base }
+        let exponent = min(consecutiveFailures, 4)
+        return min(30.0, base * pow(2.0, Double(exponent)))
+    }
+
     func startPolling() {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
                 let isCloud = self?.backend.engine == .cloud
                 let configured = self?.settings.pollingInterval ?? 4.0
+                let failures = self?.groups.isEmpty == true ? (self?.consecutiveDiscoveryFailures ?? 0) : 0
                 // In cloud mode, enforce >= 6.0s interval to respect cloud rate limits & ~220ms latency
-                let interval = isCloud ? max(6.0, configured) : max(2.0, configured)
+                let interval = Self.discoveryPollInterval(
+                    baseInterval: configured,
+                    isCloud: isCloud,
+                    consecutiveFailures: failures
+                )
                 try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
                 guard let self = self, !Task.isCancelled else { break }
 
