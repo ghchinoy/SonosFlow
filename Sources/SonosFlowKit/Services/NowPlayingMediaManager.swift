@@ -2,6 +2,11 @@ import Foundation
 import MediaPlayer
 import AppKit
 
+/// Sendable wrapper for handing an immutable NSImage to MediaPlayer's background artwork request queue.
+private struct SendableArtworkImage: @unchecked Sendable {
+    let image: NSImage
+}
+
 /// Bridges SonosFlow playback state to macOS Control Center and hardware media keys (F7, F8, F9).
 @MainActor
 public final class NowPlayingMediaManager {
@@ -18,6 +23,31 @@ public final class NowPlayingMediaManager {
 
     private init() {}
 
+    /// Builds an `MPMediaItemArtwork` outside `@MainActor` isolation.
+    ///
+    /// `MPNowPlayingInfoCenter` invokes the `requestHandler` closure on an internal background queue
+    /// (`*/accessQueue`). Creating the closure inside a `@MainActor` context in Swift 6 injects a
+    /// `dispatch_assert_queue(main)` check that crashes with `SIGTRAP` when MediaPlayer serializes artwork.
+    public nonisolated static func makeArtwork(for image: NSImage) -> MPMediaItemArtwork {
+        let box = SendableArtworkImage(image: image)
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in
+            box.image
+        }
+    }
+
+    /// Registers a `MPRemoteCommand` target outside `@MainActor` isolation so MediaRemote may invoke
+    /// the handler on any queue without tripping Swift 6's main-actor executor assertion.
+    private nonisolated static func addNonIsolatedTarget(
+        to command: MPRemoteCommand,
+        action: @escaping @Sendable (MPRemoteCommandEvent) -> Void
+    ) {
+        command.isEnabled = true
+        command.addTarget { event in
+            action(event)
+            return .success
+        }
+    }
+
     /// Registers remote commands for macOS Control Center and keyboard media keys.
     public func configureRemoteCommands() {
         guard !isConfigured else { return }
@@ -26,55 +56,47 @@ public final class NowPlayingMediaManager {
         let center = MPRemoteCommandCenter.shared()
 
         // 1. Play
-        center.playCommand.isEnabled = true
-        center.playCommand.addTarget { [weak self] _ in
-            guard let self = self, let handler = self.onPlay else { return .commandFailed }
-            Task { @MainActor in await handler() }
-            return .success
+        Self.addNonIsolatedTarget(to: center.playCommand) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.onPlay?()
+            }
         }
 
         // 2. Pause
-        center.pauseCommand.isEnabled = true
-        center.pauseCommand.addTarget { [weak self] _ in
-            guard let self = self, let handler = self.onPause else { return .commandFailed }
-            Task { @MainActor in await handler() }
-            return .success
+        Self.addNonIsolatedTarget(to: center.pauseCommand) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.onPause?()
+            }
         }
 
         // 3. Toggle Play/Pause (F8 key, headphone buttons)
-        center.togglePlayPauseCommand.isEnabled = true
-        center.togglePlayPauseCommand.addTarget { [weak self] _ in
-            guard let self = self, let handler = self.onTogglePlayPause else { return .commandFailed }
-            Task { @MainActor in await handler() }
-            return .success
+        Self.addNonIsolatedTarget(to: center.togglePlayPauseCommand) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.onTogglePlayPause?()
+            }
         }
 
         // 4. Next Track (F9 key)
-        center.nextTrackCommand.isEnabled = true
-        center.nextTrackCommand.addTarget { [weak self] _ in
-            guard let self = self, let handler = self.onNext else { return .commandFailed }
-            Task { @MainActor in await handler() }
-            return .success
+        Self.addNonIsolatedTarget(to: center.nextTrackCommand) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.onNext?()
+            }
         }
 
         // 5. Previous Track (F7 key)
-        center.previousTrackCommand.isEnabled = true
-        center.previousTrackCommand.addTarget { [weak self] _ in
-            guard let self = self, let handler = self.onPrevious else { return .commandFailed }
-            Task { @MainActor in await handler() }
-            return .success
+        Self.addNonIsolatedTarget(to: center.previousTrackCommand) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                await self?.onPrevious?()
+            }
         }
 
         // 6. Scrubbing / Position Change
-        center.changePlaybackPositionCommand.isEnabled = true
-        center.changePlaybackPositionCommand.addTarget { [weak self] event in
-            guard let self = self,
-                  let posEvent = event as? MPChangePlaybackPositionCommandEvent,
-                  let handler = self.onSeekTime else {
-                return .commandFailed
+        Self.addNonIsolatedTarget(to: center.changePlaybackPositionCommand) { [weak self] event in
+            guard let posEvent = event as? MPChangePlaybackPositionCommandEvent else { return }
+            let targetTime = posEvent.positionTime
+            Task { @MainActor [weak self] in
+                await self?.onSeekTime?(targetTime)
             }
-            Task { @MainActor in await handler(posEvent.positionTime) }
-            return .success
         }
 
         AppLogger.shared.log("MPRemoteCommandCenter hardware media keys configured", category: "MEDIA")
@@ -108,7 +130,7 @@ public final class NowPlayingMediaManager {
         info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
 
         if let img = artwork {
-            info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
+            info[MPMediaItemPropertyArtwork] = Self.makeArtwork(for: img)
         }
 
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

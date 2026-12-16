@@ -1340,6 +1340,24 @@ final class SonosFlowTests: XCTestCase {
         XCTAssertTrue(caps.supportsQueue)
         XCTAssertTrue(caps.supportsQueueEdit)
     }
+
+    func testNowPlayingArtworkRequestHandlerSafeOffMainThread() async {
+        // Regression test for Swift 6 SIGTRAP: MPMediaItemArtwork.requestHandler is invoked
+        // on MediaPlayer's internal background accessQueue and must not assert @MainActor.
+        struct UncheckedBox<T>: @unchecked Sendable { let value: T }
+        let size = NSSize(width: 64, height: 64)
+        let img = NSImage(size: size)
+        let artworkBox = UncheckedBox(value: NowPlayingMediaManager.makeArtwork(for: img))
+
+        let returnedSize = await withCheckedContinuation { (continuation: CheckedContinuation<CGSize?, Never>) in
+            DispatchQueue.global(qos: .userInitiated).async {
+                let resolved = artworkBox.value.image(at: size)
+                continuation.resume(returning: resolved?.size)
+            }
+        }
+
+        XCTAssertEqual(returnedSize, size)
+    }
 }
 
 // MARK: - Mock Backend Definition
