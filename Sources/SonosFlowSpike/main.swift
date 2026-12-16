@@ -24,6 +24,15 @@ struct SonosFlowSpike {
             let (info, tools) = try await client.initializeAndVerify(binaryPath: binaryPath)
             print("✅ Server initialized: \(info.name) (version: \(info.version ?? "none"))")
             print("   Available tools (\(tools.count)): \(tools.map(\.name).joined(separator: ", "))")
+            let caps = ServerCapabilities(engine: .local, tools: tools)
+            print("   Capabilities: queue=\(caps.supportsQueue), queueEdit=\(caps.supportsQueueEdit), shuffleRepeat=\(caps.supportsShuffleRepeat), crossfade=\(caps.supportsCrossfade), grouping=\(caps.supportsDynamicGrouping)")
+            if let controlTool = tools.first(where: { $0.name == "sonos_control" }) {
+                print("   sonos_control.action enum: \(controlTool.enumValues(forProperty: "action"))")
+            }
+            if let queueEditTool = tools.first(where: { $0.name == "sonos_queue_edit" }) {
+                print("   sonos_queue_edit.action enum: \(queueEditTool.enumValues(forProperty: "action"))")
+                print("   sonos_queue_edit.repeat_mode enum: \(queueEditTool.enumValues(forProperty: "repeat_mode"))")
+            }
 
             print("\n2️⃣  Discovering Sonos speakers...")
             let speakers = try await sonos.listSpeakers(refresh: false)

@@ -1,7 +1,7 @@
 import Foundation
 import AppKit
 
-/// Thread-safe logger for SonosFlow that outputs to stdout and writes to ~/Library/Logs/SonosFlow/sonosflow.log.
+/// Thread-safe asynchronous logger for SonosFlow that outputs to stdout and writes to ~/Library/Logs/SonosFlow/sonosflow.log.
 public final class AppLogger: @unchecked Sendable {
     public static let shared = AppLogger()
 
@@ -9,7 +9,7 @@ public final class AppLogger: @unchecked Sendable {
     private let backupLogFileURL: URL
     private let logDirectory: URL
     private let fileManager = FileManager.default
-    private let lock = NSLock()
+    private let ioQueue = DispatchQueue(label: "com.sonosflow.logger.io", qos: .utility)
     private let dateFormatter: ISO8601DateFormatter
     private var isDirectoryCreated = false
     private static let maxLogFileBytes: UInt64 = 5 * 1024 * 1024 // 5 MB
@@ -25,14 +25,14 @@ public final class AppLogger: @unchecked Sendable {
         dateFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     }
 
-    private func ensureDirectoryExistsLocked() {
+    private func ensureDirectoryExistsOnQueue() {
         if !isDirectoryCreated {
             try? fileManager.createDirectory(at: logDirectory, withIntermediateDirectories: true)
             isDirectoryCreated = true
         }
     }
 
-    private func rotateIfNeededLocked() {
+    private func rotateIfNeededOnQueue() {
         guard let attrs = try? fileManager.attributesOfItem(atPath: logFileURL.path),
               let size = attrs[.size] as? UInt64,
               size >= Self.maxLogFileBytes else {
@@ -43,27 +43,27 @@ public final class AppLogger: @unchecked Sendable {
     }
 
     public func log(_ message: String, category: String = "APP", level: String = "INFO") {
-        lock.lock()
-        let timestamp = dateFormatter.string(from: Date())
-        let formattedLine = "[\(timestamp)] [\(level)] [\(category)] \(message)\n"
+        let now = Date()
+        ioQueue.async { [self] in
+            let timestamp = dateFormatter.string(from: now)
+            let formattedLine = "[\(timestamp)] [\(level)] [\(category)] \(message)\n"
 
-        if let data = formattedLine.data(using: .utf8) {
-            ensureDirectoryExistsLocked()
-            rotateIfNeededLocked()
-            if fileManager.fileExists(atPath: logFileURL.path) {
-                if let fileHandle = try? FileHandle(forWritingTo: logFileURL) {
-                    defer { try? fileHandle.close() }
-                    _ = try? fileHandle.seekToEnd()
-                    try? fileHandle.write(contentsOf: data)
+            if let data = formattedLine.data(using: .utf8) {
+                ensureDirectoryExistsOnQueue()
+                rotateIfNeededOnQueue()
+                if fileManager.fileExists(atPath: logFileURL.path) {
+                    if let fileHandle = try? FileHandle(forWritingTo: logFileURL) {
+                        defer { try? fileHandle.close() }
+                        _ = try? fileHandle.seekToEnd()
+                        try? fileHandle.write(contentsOf: data)
+                    }
+                } else {
+                    try? data.write(to: logFileURL, options: .atomic)
                 }
-            } else {
-                try? data.write(to: logFileURL, options: .atomic)
             }
-        }
-        lock.unlock()
 
-        // Print to standard output outside lock
-        print(formattedLine, terminator: "")
+            print(formattedLine, terminator: "")
+        }
     }
 
     public func error(_ message: String, category: String = "APP") {
@@ -87,10 +87,7 @@ public final class AppLogger: @unchecked Sendable {
         }
     }
 
-    public func getRecentLogs(maxLines: Int = 100) -> String {
-        lock.lock()
-        defer { lock.unlock() }
-
+    private func readRecentLogsOnQueue(maxLines: Int) -> String {
         guard let handle = try? FileHandle(forReadingFrom: logFileURL) else {
             return "No logs available."
         }
@@ -108,5 +105,19 @@ public final class AppLogger: @unchecked Sendable {
         let lines = content.components(separatedBy: .newlines)
         let slice = lines.suffix(maxLines)
         return slice.joined(separator: "\n")
+    }
+
+    public func getRecentLogs(maxLines: Int = 100) -> String {
+        ioQueue.sync {
+            readRecentLogsOnQueue(maxLines: maxLines)
+        }
+    }
+
+    public func getRecentLogsAsync(maxLines: Int = 100) async -> String {
+        await withCheckedContinuation { continuation in
+            ioQueue.async { [self] in
+                continuation.resume(returning: readRecentLogsOnQueue(maxLines: maxLines))
+            }
+        }
     }
 }

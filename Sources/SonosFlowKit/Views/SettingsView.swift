@@ -16,6 +16,7 @@ public struct SettingsView: View {
     @State private var cacheBytes: Int64 = 0
     @State private var cacheCount: Int = 0
     @State private var isBinaryUpdatedOnDisk: Bool = false
+    @State private var resolvedBinaryPath: String = ""
 
     public init(settings: AppSettings, coordinator: SonosCoordinator) {
         self.settings = settings
@@ -77,15 +78,23 @@ public struct SettingsView: View {
             }
         }
         .frame(width: 560, height: 600)
-        .onAppear {
-            recentLogs = AppLogger.shared.getRecentLogs(maxLines: 50)
-            cloudToken = CloudTokenStorage.shared.loadToken()
-            Task {
-                await refreshCacheStats()
-                if let local = coordinator.backend as? LocalHomectlBackend {
-                    isBinaryUpdatedOnDisk = await local.service.client.isBinaryNewerOnDisk()
-                }
+        .task {
+            async let logs = AppLogger.shared.getRecentLogsAsync(maxLines: 50)
+            async let token: CloudToken? = Task.detached(priority: .utility) {
+                CloudTokenStorage.shared.loadToken()
+            }.value
+            recentLogs = await logs
+            cloudToken = await token
+            await refreshCacheStats()
+            if let local = coordinator.backend as? LocalHomectlBackend {
+                isBinaryUpdatedOnDisk = await local.service.client.isBinaryNewerOnDisk()
             }
+        }
+        .task(id: settings.mcpBinaryPath) {
+            let configured = settings.mcpBinaryPath
+            resolvedBinaryPath = await Task.detached(priority: .utility) {
+                AppSettings.resolveMcpBinaryPath(configuredPath: configured)
+            }.value
         }
     }
 
@@ -101,7 +110,9 @@ public struct SettingsView: View {
                 set: { newEngine in
                     Task {
                         await coordinator.switchEngine(to: newEngine)
-                        cloudToken = CloudTokenStorage.shared.loadToken()
+                        cloudToken = await Task.detached(priority: .utility) {
+                            CloudTokenStorage.shared.loadToken()
+                        }.value
                     }
                 }
             )) {
@@ -143,13 +154,13 @@ public struct SettingsView: View {
                 Button("Restart") {
                     Task {
                         await coordinator.reloadServer()
-                        recentLogs = AppLogger.shared.getRecentLogs(maxLines: 50)
+                        recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 50)
                     }
                 }
                 .help("Restart Sonos MCP Server (⌘⇧R)")
             }
 
-            Text("Effective Path: \(settings.effectiveMcpBinaryPath)")
+            Text("Effective Path: \(resolvedBinaryPath.isEmpty ? settings.mcpBinaryPath : resolvedBinaryPath)")
                 .font(.caption2)
                 .foregroundColor(.secondary)
 
@@ -202,9 +213,13 @@ public struct SettingsView: View {
                     .disabled(isCloudPinging)
 
                     Button("Sign Out") {
-                        CloudTokenStorage.shared.clearToken()
                         cloudToken = nil
-                        Task { await coordinator.reloadServer() }
+                        Task {
+                            await Task.detached(priority: .utility) {
+                                CloudTokenStorage.shared.clearToken()
+                            }.value
+                            await coordinator.reloadServer()
+                        }
                     }
                     .buttonStyle(.bordered)
                 } else {
@@ -344,12 +359,12 @@ public struct SettingsView: View {
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                 Spacer()
-                Text("\(formattedByteCount(cacheBytes)) (\(cacheCount) cover\(cacheCount == 1 ? "" : "s"))")
+                Text("\(cacheBytes.formatted(.byteCount(style: .file))) (\(cacheCount) cover\(cacheCount == 1 ? "" : "s"))")
                     .font(.subheadline.weight(.medium))
                     .foregroundColor(.primary)
             }
 
-            Text("Cached images are stored in ~/Library/Caches/com.sonosflow.app/Artwork/ for offline instant rendering and title bar proxy icon dragging.")
+            Text("Cached images are stored in ~/Library/Caches/com.sonosflow.app/Artwork/ for instant offline cover art rendering.")
                 .font(.caption2)
                 .foregroundColor(.secondary)
         }
@@ -367,7 +382,9 @@ public struct SettingsView: View {
                 .font(.caption)
 
                 Button("Refresh Logs") {
-                    recentLogs = AppLogger.shared.getRecentLogs(maxLines: 50)
+                    Task {
+                        recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 50)
+                    }
                 }
                 .font(.caption)
             }
@@ -376,11 +393,16 @@ public struct SettingsView: View {
                 Text(recentLogs.isEmpty ? "No recent logs." : recentLogs)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundColor(.secondary)
+                    .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
             }
             .frame(height: 120)
-            .background(Color.black.opacity(0.15))
+            .background(Color(nsColor: .textBackgroundColor))
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+            )
             .clipShape(RoundedRectangle(cornerRadius: 6))
         }
     }
@@ -391,13 +413,6 @@ public struct SettingsView: View {
         let stats = await ArtworkCache.shared.calculateDiskUsage()
         self.cacheBytes = stats.bytes
         self.cacheCount = stats.count
-    }
-
-    private func formattedByteCount(_ bytes: Int64) -> String {
-        let formatter = ByteCountFormatter()
-        formatter.allowedUnits = [.useBytes, .useKB, .useMB, .useGB]
-        formatter.countStyle = .file
-        return formatter.string(fromByteCount: bytes)
     }
 
     private func browseForBinary() {
@@ -414,7 +429,11 @@ public struct SettingsView: View {
         isPinging = true
         pingMessage = nil
         Task {
-            let path = settings.effectiveMcpBinaryPath
+            let configured = settings.mcpBinaryPath
+            let path = await Task.detached(priority: .utility) {
+                AppSettings.resolveMcpBinaryPath(configuredPath: configured)
+            }.value
+            resolvedBinaryPath = path
             let client = MCPClient()
             do {
                 let (info, tools) = try await client.initializeAndVerify(binaryPath: path)
@@ -424,7 +443,7 @@ public struct SettingsView: View {
                 pingMessage = "❌ Error: \(error.localizedDescription)"
             }
             isPinging = false
-            recentLogs = AppLogger.shared.getRecentLogs(maxLines: 50)
+            recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 50)
         }
     }
 

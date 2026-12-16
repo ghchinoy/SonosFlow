@@ -20,8 +20,6 @@ public actor ArtworkCache {
         let appCacheDir = cachesDir.appendingPathComponent("com.sonosflow.app", isDirectory: true)
         let artworkDir = appCacheDir.appendingPathComponent("Artwork", isDirectory: true)
         self.diskCacheDirectory = artworkDir
-
-        try? FileManager.default.createDirectory(at: artworkDir, withIntermediateDirectories: true)
     }
 
     /// Validates that an artwork URL uses an allowed network scheme (`http` or `https`).
@@ -84,12 +82,9 @@ public actor ArtworkCache {
                     return nil
                 }
 
-                // Write to disk cache atomically and apply custom file icon once on MainActor
+                // Write to disk cache atomically off the main actor
                 try? fileManager.createDirectory(at: self.diskCacheDirectory, withIntermediateDirectories: true)
                 try? data.write(to: file, options: .atomic)
-                _ = await MainActor.run {
-                    NSWorkspace.shared.setIcon(image, forFile: file.path, options: [])
-                }
 
                 return image
             } catch {

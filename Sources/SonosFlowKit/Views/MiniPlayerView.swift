@@ -38,13 +38,13 @@ public struct MiniPlayerView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: isPlaying ? "speaker.wave.2.fill" : "hifispeaker")
-                                .font(.system(size: 9))
+                                .font(.system(size: 10))
                                 .foregroundColor(isPlaying ? .green : .secondary)
                             Text(coordinator.selectedGroup?.displayName ?? "Select Room")
                                 .font(.system(size: 11, weight: .semibold))
                                 .lineLimit(1)
                             Image(systemName: "chevron.up.chevron.down")
-                                .font(.system(size: 7))
+                                .font(.system(size: 10))
                                 .foregroundColor(.secondary)
                         }
                         .padding(.horizontal, 6)
@@ -62,11 +62,14 @@ public struct MiniPlayerView: View {
                         coordinator.toggleMiniPlayerMode()
                     }) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(.system(size: 11, weight: .bold))
                             .foregroundColor(.secondary)
+                            .frame(minWidth: 24, minHeight: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("Expand to Full Window (⌘M)")
+                    .help("Expand to Full Window (⌘⇧M)")
+                    .accessibilityLabel("Expand to full window")
                 }
 
                 // Track Title
@@ -99,41 +102,53 @@ public struct MiniPlayerView: View {
                 }
 
                 // Transport & Volume Bar
-                HStack(spacing: 12) {
+                HStack(spacing: 8) {
                     // Prev
                     Button(action: { Task { await coordinator.previous() } }) {
                         Image(systemName: "backward.fill")
                             .font(.system(size: 11))
+                            .frame(minWidth: 24, minHeight: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Previous (⌘←)")
+                    .accessibilityLabel("Previous track")
 
                     // Play / Pause
                     Button(action: { Task { await coordinator.togglePlayPause() } }) {
                         Image(systemName: isPlaying ? "pause.fill" : "play.fill")
                             .font(.system(size: 13, weight: .bold))
                             .foregroundColor(.accentColor)
+                            .frame(minWidth: 24, minHeight: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Play / Pause (Space)")
+                    .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
                     // Next
                     Button(action: { Task { await coordinator.next() } }) {
                         Image(systemName: "forward.fill")
                             .font(.system(size: 11))
+                            .frame(minWidth: 24, minHeight: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help("Next (⌘→)")
+                    .accessibilityLabel("Next track")
 
                     Spacer()
 
-                    // Mute / Vol -
+                    // Vol -
                     Button(action: { coordinator.stepVolume(delta: -coordinator.settings.volumeDelta) }) {
                         Image(systemName: "minus")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.secondary)
+                            .frame(minWidth: 24, minHeight: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Decrease volume by \(coordinator.settings.volumeDelta) percent")
 
                     // Volume Text
                     Text("\(Int(coordinator.volume))%")
@@ -143,15 +158,20 @@ public struct MiniPlayerView: View {
                     // Vol +
                     Button(action: { coordinator.stepVolume(delta: coordinator.settings.volumeDelta) }) {
                         Image(systemName: "plus")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .foregroundColor(.secondary)
+                            .frame(minWidth: 24, minHeight: 24)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Increase volume by \(coordinator.settings.volumeDelta) percent")
                 }
                 .padding(.top, 2)
             }
         }
-        .padding(10)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 10)
+        .padding(.top, 26)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.ultraThinMaterial)
     }

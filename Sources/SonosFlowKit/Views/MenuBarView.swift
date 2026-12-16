@@ -34,7 +34,7 @@ public struct MenuBarView: View {
                         Text(coordinator.selectedGroup?.displayName ?? "Select Room")
                             .font(.subheadline.weight(.semibold))
                         Image(systemName: "chevron.up.chevron.down")
-                            .font(.system(size: 8))
+                            .font(.system(size: 10))
                             .foregroundColor(.secondary)
                     }
                 }
@@ -49,8 +49,12 @@ public struct MenuBarView: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption2)
                         .foregroundColor(.secondary)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .help("Refresh speakers")
+                .accessibilityLabel("Refresh speakers")
             }
 
             Divider()
@@ -84,12 +88,15 @@ public struct MenuBarView: View {
             }
 
             // Transport Controls
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 Button(action: { Task { await coordinator.previous() } }) {
                     Image(systemName: "backward.fill")
                         .font(.system(size: 13))
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Previous track")
 
                 Button(action: { Task { await coordinator.togglePlayPause() } }) {
                     Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
@@ -97,12 +104,16 @@ public struct MenuBarView: View {
                         .foregroundColor(.accentColor)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(isPlaying ? "Pause" : "Play")
 
                 Button(action: { Task { await coordinator.next() } }) {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 13))
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Next track")
 
                 Spacer()
 
@@ -130,7 +141,7 @@ public struct MenuBarView: View {
 
                 VStack(alignment: .leading, spacing: 4) {
                     Text("FAVORITES")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.secondary)
 
                     ForEach(coordinator.favorites.prefix(3)) { fav in
@@ -139,14 +150,14 @@ public struct MenuBarView: View {
                         }) {
                             HStack(spacing: 8) {
                                 Image(systemName: "star.fill")
-                                    .font(.system(size: 9))
+                                    .font(.system(size: 10))
                                     .foregroundColor(.yellow)
                                 Text(fav.title)
                                     .font(.caption)
                                     .lineLimit(1)
                                 Spacer()
                                 Image(systemName: "play.fill")
-                                    .font(.system(size: 8))
+                                    .font(.system(size: 10))
                                     .foregroundColor(.secondary)
                             }
                             .padding(.vertical, 2)
@@ -192,7 +203,7 @@ public struct MenuBarView: View {
     }
 
     private func openMainWindow() {
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()
         let appWindows = NSApp.windows.filter {
             !$0.className.contains("NSStatusBarWindow") && $0.canBecomeKey
         }

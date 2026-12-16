@@ -102,9 +102,14 @@ public final class AppSettings: ObservableObject {
         self.customPresets.removeAll(where: { $0.id == id })
     }
 
-    /// Resolves the executable path to mcp-sonos binary with fallback discovery
+    /// Resolves the executable path to mcp-sonos binary with fallback discovery.
+    /// Prefer calling `resolveMcpBinaryPath(configuredPath:)` off the main actor in SwiftUI views.
     public var effectiveMcpBinaryPath: String {
-        let trimmed = mcpBinaryPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        Self.resolveMcpBinaryPath(configuredPath: mcpBinaryPath)
+    }
+
+    public nonisolated static func resolveMcpBinaryPath(configuredPath: String) -> String {
+        let trimmed = configuredPath.trimmingCharacters(in: .whitespacesAndNewlines)
         if !trimmed.isEmpty && FileManager.default.isExecutableFile(atPath: trimmed) {
             return trimmed
         }

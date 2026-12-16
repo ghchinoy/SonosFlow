@@ -25,8 +25,12 @@ public struct FavoritesPopoverView: View {
                     Image(systemName: "xmark.circle.fill")
                         .foregroundColor(.secondary)
                         .font(.body)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .keyboardShortcut(.cancelAction)
+                .accessibilityLabel("Close favorites")
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 12)

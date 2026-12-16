@@ -9,7 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
         DispatchQueue.main.async {
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.activate()
             for window in NSApp.windows where !window.className.contains("NSStatusBarWindow") {
                 window.makeKeyAndOrderFront(nil)
             }
@@ -23,7 +23,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if !flag {
-            NSApp.activate(ignoringOtherApps: true)
+            NSApp.activate()
             for window in NSApp.windows where !window.className.contains("NSStatusBarWindow") && window.canBecomeKey {
                 window.makeKeyAndOrderFront(nil)
             }
@@ -41,7 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // 1. Now Playing item (read-only header)
         if let np = coord.nowPlaying, !np.isStopped {
-            let trackItem = NSMenuItem(title: "\(np.displayTitle) — \(np.artist ?? "")", action: nil, keyEquivalent: "")
+            let artistSuffix = (np.artist?.isEmpty == false) ? " — \(np.artist!)" : ""
+            let trackItem = NSMenuItem(title: "\(np.displayTitle)\(artistSuffix)", action: nil, keyEquivalent: "")
             trackItem.isEnabled = false
             menu.addItem(trackItem)
             menu.addItem(NSMenuItem.separator())
@@ -135,20 +136,25 @@ struct SonosFlowApp: App {
 
             // Playback Menu
             CommandMenu("Playback") {
+                let hasGroup = coordinator.selectedGroup != nil
+
                 Button(coordinator.nowPlaying?.isPlaying == true ? "Pause" : "Play") {
                     Task { await coordinator.togglePlayPause() }
                 }
                 .keyboardShortcut(.space, modifiers: [])
+                .disabled(!hasGroup)
 
                 Button("Next Track") {
                     Task { await coordinator.next() }
                 }
                 .keyboardShortcut(.rightArrow, modifiers: .command)
+                .disabled(!hasGroup)
 
                 Button("Previous Track") {
                     Task { await coordinator.previous() }
                 }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
+                .disabled(!hasGroup)
 
                 Divider()
 
@@ -156,27 +162,35 @@ struct SonosFlowApp: App {
                     coordinator.stepVolume(delta: coordinator.settings.volumeDelta)
                 }
                 .keyboardShortcut(.upArrow, modifiers: .command)
+                .disabled(!hasGroup)
 
                 Button("Volume Down") {
                     coordinator.stepVolume(delta: -coordinator.settings.volumeDelta)
                 }
                 .keyboardShortcut(.downArrow, modifiers: .command)
+                .disabled(!hasGroup)
 
                 Button(coordinator.isMuted ? "Unmute" : "Mute") {
                     coordinator.toggleMute()
                 }
                 .keyboardShortcut(.downArrow, modifiers: [.command, .option])
+                .disabled(!hasGroup)
 
                 Divider()
 
                 Button(coordinator.isMiniPlayerMode ? "Exit MiniPlayer" : "MiniPlayer Mode") {
                     coordinator.toggleMiniPlayerMode()
                 }
-                .keyboardShortcut("m", modifiers: .command)
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+
+                if coordinator.capabilities.supportsFavorites {
+                    Button("Browse Favorites...") {
+                        coordinator.showingFavorites = true
+                    }
+                    .keyboardShortcut("f", modifiers: [.command, .shift])
+                }
 
                 if coordinator.capabilities.supportsAudioStreams {
-                    Divider()
-
                     Button("Play Audio Stream...") {
                         coordinator.showingStreamPlayer = true
                     }
@@ -191,6 +205,11 @@ struct SonosFlowApp: App {
                 }
                 .keyboardShortcut("r", modifiers: .command)
                 .disabled(!coordinator.capabilities.supportsQueue)
+
+                Button("Rescan Network") {
+                    Task { await coordinator.refreshAll(forceNetworkScan: true) }
+                }
+                .keyboardShortcut("r", modifiers: [.command, .option])
 
                 Button("Reload MCP Server") {
                     Task { await coordinator.reloadServer() }
@@ -239,6 +258,7 @@ struct SonosFlowApp: App {
             MenuBarView(coordinator: coordinator)
         } label: {
             Image(systemName: coordinator.nowPlaying?.isPlaying == true ? "speaker.wave.3.fill" : "hifispeaker")
+                .accessibilityLabel("SonosFlow")
         }
         .menuBarExtraStyle(.window)
         #endif

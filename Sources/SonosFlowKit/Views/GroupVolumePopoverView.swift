@@ -50,23 +50,28 @@ public struct GroupVolumePopoverView: View {
 
             // Individual Members
             if let group = coordinator.selectedGroup {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text("INDIVIDUAL SPEAKERS (\(group.members.count))")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .foregroundColor(.secondary)
 
-                    ForEach(group.members) { member in
-                        if member.ip?.isEmpty == false || !member.uuid.isEmpty {
-                            MemberVolumeRow(
-                                member: member,
-                                volume: coordinator.memberVolumes[member.id] ?? coordinator.volume,
-                                isCoordinator: member.uuid == group.coordinatorUUID,
-                                onVolumeChange: { newVol in
-                                    coordinator.setMemberVolume(member: member, in: group, volume: newVol)
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 12) {
+                            ForEach(group.members) { member in
+                                if member.ip?.isEmpty == false || !member.uuid.isEmpty {
+                                    MemberVolumeRow(
+                                        member: member,
+                                        volume: coordinator.memberVolumes[member.id] ?? coordinator.volume,
+                                        isCoordinator: member.uuid == group.coordinatorUUID,
+                                        onVolumeChange: { newVol in
+                                            coordinator.setMemberVolume(member: member, in: group, volume: newVol)
+                                        }
+                                    )
                                 }
-                            )
+                            }
                         }
                     }
+                    .frame(maxHeight: 260)
                 }
             }
         }
@@ -100,7 +105,7 @@ public struct MemberVolumeRow: View {
 
                     if isCoordinator {
                         Text("HOST")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .padding(.horizontal, 4)
                             .padding(.vertical, 1)
                             .background(Color.accentColor.opacity(0.15))

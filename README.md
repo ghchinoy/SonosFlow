@@ -13,16 +13,16 @@
 </p>
 
 <p align="center">
-  <a href="#disclaimer">Disclaimer</a> •
-  <a href="#dual-engine-architecture">Dual Engines</a> •
+  <a href="#choosing-an-engine">Dual Engines</a> •
   <a href="#prerequisites">Prerequisites</a> •
   <a href="#quick-start">Quick Start</a> •
+  <a href="https://ghchinoy.github.io/SonosFlow">Live Docs</a> •
   <a href="docs/user-guide.md">User Guide</a> •
   <a href="#features">Features</a> •
   <a href="#keyboard-shortcuts">Keyboard Shortcuts</a> •
   <a href="#development--testing">Development</a> •
-  <a href="#documentation">Documentation</a> •
   <a href="#contributing">Contributing</a> •
+  <a href="#disclaimer">Disclaimer</a> •
   <a href="#license">License</a>
 </p>
 
@@ -60,22 +60,26 @@ You can switch between engines at any time in **Settings (`⌘,`)**. SonosFlow d
 | **Sonos Favorites** | Supported (Pinned playlists & stations) | Supported (Pinned household favorites) |
 | **Remote / Multi-VLAN** | Subnet-local | Works across VLANs, guest Wi-Fi, and away from home |
 
-For a complete deep-dive comparison and protocol analysis, read **[Comparative Analysis: homectl-sonos vs. The Sonos 27mcp Server](docs/official-mcp-comparison.md)**.
+For a complete deep-dive comparison and protocol analysis, read **[Comparative Analysis: homectl-sonos vs. The Sonos 27mcp Server](docs/official-mcp-comparison.md)** or browse the **[Live Documentation](https://ghchinoy.github.io/SonosFlow)**.
 
 ---
 
 ## Prerequisites
 
+### System & Build Toolchain
+- **macOS 14 Sonoma** or later
+- **Swift 5.9+** (Xcode or Xcode Command Line Tools: `xcode-select --install`)
+- **Node.js 22.23.4+** and **pnpm 10+** *(optional, only required to build the Starlight docs site locally)*
+
 ### For Local Engine (`homectl-sonos`) [Recommended Default]
 Requires the [`homectl`](https://ghchinoy.github.io/homectl/) Sonos MCP server binary (`mcp-sonos`):
 
 ```bash
-# 1. Navigate to your homectl repository
-cd /path/to/homectl
-
-# 2. Build the mcp-sonos binary
+# 1. Clone and build homectl's mcp-sonos binary
+git clone https://github.com/ghchinoy/homectl.git ~/projects/homectl
+cd ~/projects/homectl
 make build
-# Binary is produced at: /path/to/homectl/bin/mcp-sonos
+# Binary is produced at: ~/projects/homectl/bin/mcp-sonos
 ```
 
 SonosFlow automatically discovers `mcp-sonos` at standard paths (`~/projects/homectl/bin/mcp-sonos`, `~/go/bin/mcp-sonos`, `/usr/local/bin/mcp-sonos`, `/opt/homebrew/bin/mcp-sonos`), or you can set a custom path in Settings (`⌘,`).
@@ -132,10 +136,9 @@ make uninstall
 
 1. **Select a Room**: When launched, SonosFlow scans your system and lists speaker groups (including stereo pairs and multi-room clusters) in the left sidebar.
 2. **Control Playback**: Press `Space` to toggle playback, or use `⌘→` / `⌘←` to skip tracks.
-3. **Adjust Volume**: Slide the volume slider or press `⌘↑` / `⌘↓` to adjust master room volume in 5% increments. Click `slider.horizontal.2` on stereo pairs for individual speaker balancing.
+3. **Adjust Volume**: Slide the volume slider or press `⌘↑` / `⌘↓` to adjust master room volume in configurable increments (default 5%). Click the **Individual Speaker Volumes** button on stereo pairs or grouped rooms for per-speaker balancing.
 4. **Switch Queue Tracks** *(Local Engine)*: Double-click any track in the queue (or click its hover play icon) to seek directly to that track.
-5. **Mode A MiniPlayer (`⌘M`)**: Press `⌘M` to morph the window into an always-on-top floating desktop widget that follows you across virtual desktop spaces.
-6. **Export Album Art**: Drag the proxy icon in the macOS window title bar straight to your Desktop, Mail, Messages, or Slack.
+5. **Mode A MiniPlayer (`⌘⇧M`)**: Press `⌘⇧M` to morph the window into an always-on-top floating desktop widget that follows you across virtual desktop spaces.
 
 ---
 
@@ -148,12 +151,11 @@ make uninstall
   - **Audio Stream Player (`⌘U`)**: Live audio streaming with curated presets (SomaFM, KEXP, BBC 6) and custom saving (Local Engine).
 - **Hardware Media Keys & macOS Control Center**: Integrates with Apple's `MediaPlayer` framework so Mac physical keys (F7, F8, F9), AirPods, and the macOS Now Playing widget control SonosFlow.
 - **Expandable Group Volumes**: Individual speaker volume sliders for stereo pairs and multi-room clusters with independent speaker level balancing.
-- **Mode A Floating MiniPlayer**: Seamlessly morphs the main window between a full split-view layout and a compact (340×110 pt) floating card (`⌘M`).
-- **macOS Title Bar Proxy Icon**: Draggable document icon in the title bar representing the cached album cover image.
+- **Mode A Floating MiniPlayer**: Seamlessly morphs the main window between a full split-view layout and a compact floating card (`⌘⇧M`).
 - **Two-Tier Album Artwork Cache**: Fast in-memory `NSCache` and SHA-256 persistent disk storage (`~/Library/Caches/com.sonosflow.app/Artwork/`) with live cache size management in Settings.
 - **Menu Bar Extra Companion**: Status bar icon for switching rooms, checking now-playing status, adjusting volume, and triggering pinned favorites.
 - **Multi-Group & Stereo-Pair Support**: Discovers and identifies zone coordinators, stereo pairs (e.g. paired Play:1s), and multi-room groups with automatic coordinator IP resolution.
-- **Pinned Sonos Favorites**: Browse and start playback of pinned playlists, radio stations, and cloud containers (e.g. YouTube Music, Sonos Radio) from a dedicated sheet (`⌘F`).
+- **Pinned Sonos Favorites**: Browse and start playback of pinned playlists, radio stations, and cloud containers (e.g. YouTube Music, Sonos Radio) from a dedicated sheet (`⌘⇧F`).
 - **Apple macOS HIG Design**: Built natively with macOS `.ultraThinMaterial` translucency, San Francisco typography, responsive split-view ergonomics, and keyboard shortcuts.
 - **Persistent Diagnostics**: Full logging to `~/Library/Logs/SonosFlow/sonosflow.log`.
 
@@ -163,12 +165,13 @@ make uninstall
 
 SonosFlow is organized into a modular Swift Package architecture:
 
-```
-sonos-swift-mcp/
-├── Package.swift                     # Swift 5.9+ SPM manifest (.macOS(.v14))
+```text
+SonosFlow/
+├── Package.swift                     # Swift 5.9+ SPM manifest (.macOS(.v14), StrictConcurrency)
 ├── Makefile                          # Build, test, run, app packaging, install, docs, and spike targets
 ├── scripts/
-│   ├── build_app.sh                  # macOS application bundle builder
+│   ├── build_app.sh                  # macOS application bundle builder & code-signing helper
+│   ├── render-diagrams.sh            # Graphviz architecture diagram renderer
 │   └── screenshot-to-webp.sh         # Tooling for WebP screenshots with IP blurring
 ├── Resources/
 │   ├── AppIcon.icns                  # macOS application icon bundle
@@ -191,7 +194,8 @@ sonos-swift-mcp/
 │   │   ├── Services/                 # SonosBackend (Protocol), LocalHomectlBackend, SonosCloudBackend,
 │   │   │                             # CloudMCPClient (OAuth 2.1 PKCE), CloudTokenStorage (Keychain),
 │   │   │                             # MCPClient (FIFO AsyncStream), SonosService,
-│   │   │                             # ArtworkCache (Two-Tier), NowPlayingMediaManager, AppLogger
+│   │   │                             # LocalNetworkPermissionTrigger, ArtworkCache,
+│   │   │                             # NowPlayingMediaManager, AppLogger
 │   │   ├── ViewModels/               # Modularized SonosCoordinator (@MainActor):
 │   │   │                             #   • SonosCoordinator.swift (Core state & engine switching)
 │   │   │                             #   • SonosCoordinator+Discovery.swift (Failover & seeds)
@@ -211,7 +215,7 @@ sonos-swift-mcp/
 │       └── main.swift
 │
 └── Tests/
-    └── SonosFlowTests/               # Unit test suite (47 tests with MockSonosService & MockSonosBackend)
+    └── SonosFlowTests/               # Unit test suite (48 tests with MockSonosService & MockSonosBackend)
         └── SonosFlowTests.swift
 ```
 
@@ -228,13 +232,13 @@ sonos-swift-mcp/
 | `⌘ ↓` | Volume Down | Decrease master volume (-5%) |
 | `⌘ ⌥ ↓` | Mute / Unmute | Toggle volume mute on active room (restores previous level on unmute) |
 | `⌘ U` | Audio Stream | Open Audio Stream Player dialog with presets & custom URLs *(Local Engine)* |
-| `⌘ M` | Toggle MiniPlayer | Morph window between full split-view and floating miniplayer |
-| `Esc` | Clear Filter / Exit | Clear queue filter (when filtering) or exit MiniPlayer |
+| `⌘ ⇧ M` | Toggle MiniPlayer | Morph window between full split-view and floating miniplayer |
 | `Return` | Play Selected | Play highlighted song in playback queue *(Local Engine)* |
 | `Delete` / `⌫` | Remove Selected | Remove highlighted song from playback queue *(Local Engine)* |
-| `⌘ R` | Refresh | Refresh speaker groups & queue |
+| `⌘ R` | Refresh Queue | Refresh current playback queue *(Local Engine)* |
+| `⌘ ⌥ R` | Rescan Network | Run active mDNS scan and refresh Sonos speaker topology |
 | `⌘ ⇧ R` | Reload MCP Server | Restart backend process and reload registered tools |
-| `⌘ F` | Favorites | Open pinned Sonos favorites sheet |
+| `⌘ ⇧ F` | Favorites | Open pinned Sonos favorites sheet |
 | `⌘ 1...9` | Switch Room | Switch active speaker group to room #1 through #9 |
 | `⌘ ,` | Settings | Open Settings / Preferences (engine switcher, cloud sign-in, cache) |
 | `⌘ Q` | Quit | Quit application and cleanly stop child processes |
@@ -247,7 +251,7 @@ sonos-swift-mcp/
 ```bash
 make test
 ```
-Executes the full unit test suite (47 tests) using `MockSonosService` and `MockSonosBackend` covering topology candidate failover (Move 2 -> Play:1), null-safe collection decoding, macOS Local Network block detection, stale-IP auto-rescan, polling backoff, multi-page queue pagination (188+ tracks), optimistic mutation rollbacks on server errors, volume jitter debouncing, mute state restoration, preset persistence, engine switching, dynamic schema inspection (control-bjv & dynamic grouping), shuffle/repeat toggling, Keychain/OAuth/URL security invariants, and live cloud JSON fixture parsing.
+Executes the full unit test suite (48 tests) using `MockSonosService` and `MockSonosBackend` covering topology candidate failover (Move 2 -> Play:1), null-safe collection decoding, macOS Local Network block detection, stale-IP auto-rescan, polling backoff, multi-page queue pagination (188+ tracks), optimistic mutation rollbacks on server errors, volume jitter debouncing, mute state restoration, preset persistence, engine switching, dynamic schema inspection (`control-bjv`, `control-wqo` enums, & dynamic grouping), shuffle/repeat toggling, Keychain/OAuth/URL security invariants, and live cloud JSON fixture parsing.
 
 ### Running the Live Local Spike
 ```bash
@@ -261,19 +265,18 @@ make official-spike
 ```
 Runs `SonosOfficialMCPSpike` to authenticate with your Sonos account via OAuth 2.1 PKCE, connect to `https://mcp.ws.sonos.com/mcp`, benchmark cloud latency, and dump all 34 official cloud tools into `docs/official-mcp-tools.json`.
 
----
-
-## Local homectl vs. The Sonos 27mcp Server
-
-SonosFlow defaults to local **`homectl-sonos`** for ultra-low latency (<10ms), offline reliability, and deep physical queue manipulation (`Q:0`). For a side-by-side comparison with [the Sonos 27mcp server](https://www.sonos.com/en-us/blog/meet-sonos-27), read **[Comparative Analysis: homectl-sonos vs. The Sonos 27mcp Server](docs/official-mcp-comparison.md)** or view the live documentation.
+### CI, Releases & Documentation Deployment
+- **Swift CI**: [`.github/workflows/ci.yml`](.github/workflows/ci.yml) runs `swift build` and `swift test` on `macos-latest` for every push and PR touching Swift sources or `Package.swift`.
+- **App Distribution**: SonosFlow is currently built and installed from source via `make app` / `make install` (auto-signing with your local `Apple Development` or `Developer ID Application` certificate when available so macOS Local Network permissions persist across rebuilds).
+- **Documentation Site**: [`.github/workflows/docs.yml`](.github/workflows/docs.yml) automatically builds and deploys the Astro Starlight site to GitHub Pages ([ghchinoy.github.io/SonosFlow](https://ghchinoy.github.io/SonosFlow)) on push to `main`.
 
 ---
 
 ## Documentation
 
-For an end-to-end walkthrough of every feature, read the **[SonosFlow User Guide](docs/user-guide.md)**.
+Read the **[Live Documentation](https://ghchinoy.github.io/SonosFlow)**, the standalone **[SonosFlow User Guide](docs/user-guide.md)**, or the **[Troubleshooting Guide](docs/src/content/docs/reference/troubleshooting.md)** (covering macOS Local Network permissions and Keychain access).
 
-SonosFlow also includes an [Astro Starlight](https://starlight.astro.build/) documentation site with architecture deep-dives, protocol specifications, user guides, and troubleshooting:
+SonosFlow's [Astro Starlight](https://starlight.astro.build/) documentation site can also be built locally (requires Node.js 22.23.4+ and pnpm 10+):
 
 ```bash
 # Install docs dependencies
@@ -301,29 +304,15 @@ make docs-preview
 | `make install` | Installs release bundle to `~/Applications/SonosFlow.app` (or `INSTALL_DIR=...`). |
 | `make uninstall` | Removes bundle from `~/Applications/SonosFlow.app`. |
 | `make app` | Builds an optimized release `.app` bundle. |
-| `make test` | Executes the 43-test automated unit test suite. |
+| `make test` | Executes the 48-test automated unit test suite. |
 | `make spike` | Runs local `homectl-sonos` MCP verification spike. |
 | `make official-spike` | Runs official hosted `Sonos 27mcp` exploration spike. |
+| `make diagrams` | Renders Graphviz architecture diagrams to WebP. |
 | `make docs-install` | Installs Astro Starlight documentation dependencies. |
 | `make docs-dev` | Starts local Astro Starlight docs development server. |
 | `make docs-build` | Compiles the production Astro documentation site. |
 | `make docs-preview` | Previews the compiled documentation site locally. |
 | `make clean` | Cleans build artifacts, `.app` bundles, and temporary caches. |
-
----
-
-## Contributing
-
-Pull requests are welcome! For major architectural changes or new features:
-1. Please open an issue first to discuss what you would like to change.
-2. Ensure new features adhere to Apple's macOS Human Interface Guidelines.
-3. Verify that all unit tests pass with `make test` before submitting.
-
----
-
-## License
-
-SonosFlow is open-source software licensed under the **Apache-2.0 License**. See [LICENSE](LICENSE) for details.
 
 ---
 

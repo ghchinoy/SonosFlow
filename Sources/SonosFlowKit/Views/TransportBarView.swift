@@ -30,10 +30,12 @@ public struct TransportBarView: View {
                 Image(systemName: "minus")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(.secondary)
+                    .frame(minWidth: 24, minHeight: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Volume Down 5% (⌘↓)")
-            .accessibilityLabel("Decrease volume 5 percent")
+            .help("Volume Down \(coordinator.settings.volumeDelta)% (⌘↓)")
+            .accessibilityLabel("Decrease volume \(coordinator.settings.volumeDelta) percent")
 
             // Master Volume Slider
             Slider(
@@ -55,10 +57,12 @@ public struct TransportBarView: View {
                 Image(systemName: "plus")
                     .font(.system(size: 11, weight: .bold))
                     .foregroundColor(.secondary)
+                    .frame(minWidth: 24, minHeight: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Volume Up 5% (⌘↑)")
-            .accessibilityLabel("Increase volume 5 percent")
+            .help("Volume Up \(coordinator.settings.volumeDelta)% (⌘↑)")
+            .accessibilityLabel("Increase volume \(coordinator.settings.volumeDelta) percent")
 
             // Percentage Label
             Text("\(Int(coordinator.volume))%")
@@ -72,6 +76,8 @@ public struct TransportBarView: View {
                     Image(systemName: "slider.horizontal.2")
                         .font(.system(size: 12))
                         .foregroundColor(showingGroupVolumes ? .accentColor : .secondary)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Adjust individual speaker volumes in group")

@@ -1278,6 +1278,68 @@ final class SonosFlowTests: XCTestCase {
         XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: false, consecutiveFailures: 10), 30.0)
         XCTAssertEqual(SonosCoordinator.discoveryPollInterval(baseInterval: 4.0, isCloud: true, consecutiveFailures: 0), 6.0)
     }
+
+    func testHomectlControlWqoEnumSchemaIntrospection() {
+        // Derived from live homectl-sonos v0.4.0-11-gbd84b61-dirty tools/list payload (control-wqo)
+        let controlSchema = """
+        {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["play", "pause", "stop", "next", "previous", "prev", "seek_track", "seek_time", "join", "leave", "unjoin"]
+                }
+            }
+        }
+        """
+        let queueEditSchema = """
+        {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string",
+                    "enum": ["remove", "clear", "reorder", "shuffle", "repeat", "crossfade"]
+                },
+                "repeat_mode": {
+                    "type": "string",
+                    "enum": ["off", "all", "one"]
+                }
+            }
+        }
+        """
+
+        let controlTool = MCPTool(name: "sonos_control", inputSchemaJSON: controlSchema)
+        let queueEditTool = MCPTool(name: "sonos_queue_edit", inputSchemaJSON: queueEditSchema)
+
+        XCTAssertEqual(
+            controlTool.enumValues(forProperty: "action"),
+            ["play", "pause", "stop", "next", "previous", "prev", "seek_track", "seek_time", "join", "leave", "unjoin"]
+        )
+        XCTAssertEqual(
+            queueEditTool.enumValues(forProperty: "action"),
+            ["remove", "clear", "reorder", "shuffle", "repeat", "crossfade"]
+        )
+        XCTAssertEqual(
+            queueEditTool.enumValues(forProperty: "repeat_mode"),
+            ["off", "all", "one"]
+        )
+
+        let caps = ServerCapabilities(engine: .local, tools: [
+            controlTool,
+            queueEditTool,
+            MCPTool(name: "sonos_get_queue"),
+            MCPTool(name: "sonos_play_stream"),
+            MCPTool(name: "sonos_list_favorites"),
+            MCPTool(name: "sonos_play_favorite"),
+            MCPTool(name: "sonos_set_volume")
+        ])
+
+        XCTAssertTrue(caps.supportsDynamicGrouping)
+        XCTAssertTrue(caps.supportsShuffleRepeat)
+        XCTAssertTrue(caps.supportsCrossfade)
+        XCTAssertTrue(caps.supportsQueue)
+        XCTAssertTrue(caps.supportsQueueEdit)
+    }
 }
 
 // MARK: - Mock Backend Definition

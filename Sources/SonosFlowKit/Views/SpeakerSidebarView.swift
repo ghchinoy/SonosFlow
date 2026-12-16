@@ -93,7 +93,7 @@ public struct SpeakerSidebarView: View {
                         .font(.caption.weight(.semibold))
 
                     Text(coordinator.backend.engine.shortBadge)
-                        .font(.system(size: 8, weight: .bold))
+                        .font(.system(size: 10, weight: .bold))
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
                         .background(coordinator.backend.engine == .cloud ? Color.blue.opacity(0.15) : Color.green.opacity(0.15))
@@ -116,6 +116,8 @@ public struct SpeakerSidebarView: View {
                 }) {
                     Image(systemName: "arrow.clockwise")
                         .font(.caption)
+                        .frame(minWidth: 24, minHeight: 24)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help("Reload MCP Server & Re-sync (⌘⇧R)")
@@ -158,7 +160,7 @@ public struct SpeakerSidebarView: View {
                     .font(.caption.weight(.medium))
             }
             .buttonStyle(.plain)
-            .help("Browse Sonos Favorites (⌘F)")
+            .help("Browse Sonos Favorites (⌘⇧F)")
 
             if coordinator.capabilities.supportsAudioStreams {
                 Button(action: { showingStreamPlayer = true }) {
@@ -175,9 +177,12 @@ public struct SpeakerSidebarView: View {
                 Image(systemName: "gearshape")
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .frame(minWidth: 24, minHeight: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("Sonos MCP Settings (⌘,)")
+            .accessibilityLabel("Settings")
         }
     }
 }
@@ -225,7 +230,7 @@ public struct GroupRowView: View {
 
             if isPlaying {
                 Text("PLAYING")
-                    .font(.system(size: 9, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .foregroundColor(.green)
                     .padding(.horizontal, 5)
                     .padding(.vertical, 2)

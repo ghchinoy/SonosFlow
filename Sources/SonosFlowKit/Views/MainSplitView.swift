@@ -3,21 +3,27 @@ import AppKit
 
 public struct MainSplitView: View {
     @ObservedObject public var coordinator: SonosCoordinator
-    @State private var showingFavorites: Bool = false
+    @Environment(\.openSettings) private var openSettings
     @State private var showingSettings: Bool = false
-    @State private var eventMonitor: Any? = nil
     @State private var currentWindow: NSWindow? = nil
     @State private var savedWindowFrame: NSRect = .zero
+    @State private var savedCollectionBehavior: NSWindow.CollectionBehavior? = nil
 
     public init(coordinator: SonosCoordinator) {
         self.coordinator = coordinator
+    }
+
+    private var trackTitleKey: String {
+        let title = coordinator.nowPlaying?.title ?? ""
+        let artist = coordinator.nowPlaying?.artist ?? ""
+        return "\(coordinator.isMiniPlayerMode)|\(title)|\(artist)"
     }
 
     public var body: some View {
         Group {
             if coordinator.isMiniPlayerMode {
                 MiniPlayerView(coordinator: coordinator)
-                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 110, maxHeight: 110)
+                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 132, maxHeight: 132)
             } else {
                 fullSplitView
                     .frame(minWidth: 860, minHeight: 620)
@@ -27,36 +33,31 @@ public struct MainSplitView: View {
             WindowAccessor { win in
                 if currentWindow == nil {
                     currentWindow = win
-                    updateProxyIcon()
+                    if coordinator.isMiniPlayerMode {
+                        handleMiniPlayerModeChange(true)
+                    } else {
+                        updateWindowTitle()
+                    }
                 }
             }
         )
         .onChange(of: coordinator.isMiniPlayerMode) { _, isMini in
             handleMiniPlayerModeChange(isMini)
         }
-        .onChange(of: coordinator.currentArtworkURL) { _, _ in
-            updateProxyIcon()
+        .onChange(of: trackTitleKey) { _, _ in
+            updateWindowTitle()
         }
-        .onChange(of: coordinator.nowPlaying) { _, _ in
-            updateProxyIcon()
+        .onChange(of: showingSettings) { _, shouldOpen in
+            if shouldOpen {
+                showingSettings = false
+                openSettings()
+            }
         }
-        .sheet(isPresented: $showingFavorites) {
+        .sheet(isPresented: $coordinator.showingFavorites) {
             FavoritesPopoverView(coordinator: coordinator)
         }
         .sheet(isPresented: $coordinator.showingStreamPlayer) {
             StreamPlayerSheetView(coordinator: coordinator)
-        }
-        .sheet(isPresented: $showingSettings) {
-            SettingsView(settings: coordinator.settings, coordinator: coordinator)
-        }
-        .onAppear {
-            setupKeyboardMonitor()
-        }
-        .onDisappear {
-            if let monitor = eventMonitor {
-                NSEvent.removeMonitor(monitor)
-                eventMonitor = nil
-            }
         }
         .task {
             if case .disconnected = coordinator.serverStatus {
@@ -69,7 +70,7 @@ public struct MainSplitView: View {
         NavigationSplitView {
             SpeakerSidebarView(
                 coordinator: coordinator,
-                showingFavorites: $showingFavorites,
+                showingFavorites: $coordinator.showingFavorites,
                 showingStreamPlayer: $coordinator.showingStreamPlayer,
                 showingSettings: $showingSettings
             )
@@ -110,7 +111,7 @@ public struct MainSplitView: View {
                             .controlSize(.small)
                         } else if coordinator.backend.engine == .cloud {
                             Button("Sign In") {
-                                showingSettings = true
+                                openSettings()
                             }
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
@@ -125,8 +126,11 @@ public struct MainSplitView: View {
                             Image(systemName: "xmark")
                                 .font(.caption2)
                                 .foregroundColor(.secondary)
+                                .frame(minWidth: 24, minHeight: 24)
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss error")
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, 8)
@@ -144,7 +148,7 @@ public struct MainSplitView: View {
                     // Playback Queue Section
                     QueueListView(
                         coordinator: coordinator,
-                        showingFavorites: $showingFavorites
+                        showingFavorites: $coordinator.showingFavorites
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
@@ -167,7 +171,7 @@ public struct MainSplitView: View {
 
                     if let group = coordinator.selectedGroup, group.isPair {
                         Text("PAIR")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(size: 10, weight: .bold))
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
                             .background(Color.accentColor.opacity(0.15))
@@ -191,49 +195,52 @@ public struct MainSplitView: View {
                 Image(systemName: "pip.enter")
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
+                    .frame(minWidth: 24, minHeight: 24)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Miniplayer Mode (⌘M)")
+            .help("MiniPlayer Mode (⌘⇧M)")
+            .accessibilityLabel("Enter MiniPlayer mode")
 
             // Master Volume Control Bar
             TransportBarView(coordinator: coordinator)
         }
     }
 
-    private func updateProxyIcon() {
+    private func updateWindowTitle() {
         guard let window = currentWindow else { return }
+        window.representedURL = nil
         if coordinator.isMiniPlayerMode {
-            window.representedURL = nil
             window.title = ""
             return
         }
-        Task {
-            if let artURL = coordinator.currentArtworkURL,
-               let fileURL = await ArtworkCache.shared.cachedFileURL(for: artURL) {
-                window.representedURL = fileURL
-                if let track = coordinator.nowPlaying, let title = track.title, !title.isEmpty {
-                    window.title = "\(title) — \(track.artist ?? "")"
-                }
-                if let img = await ArtworkCache.shared.image(for: artURL) {
-                    window.standardWindowButton(.documentIconButton)?.image = img
-                }
+        if let track = coordinator.nowPlaying, let title = track.title, !title.isEmpty {
+            if let artist = track.artist, !artist.isEmpty {
+                window.title = "\(title) — \(artist)"
             } else {
-                window.representedURL = nil
-                window.title = "SonosFlow"
+                window.title = title
             }
+        } else {
+            window.title = "SonosFlow"
         }
     }
 
     private func handleMiniPlayerModeChange(_ isMini: Bool) {
         guard let window = currentWindow else { return }
         if isMini {
+            if window.styleMask.contains(.fullScreen) {
+                window.toggleFullScreen(nil)
+            }
             if savedWindowFrame == .zero {
                 savedWindowFrame = window.frame
             }
+            if savedCollectionBehavior == nil {
+                savedCollectionBehavior = window.collectionBehavior
+            }
             window.level = .floating
             window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            window.minSize = NSSize(width: 320, height: 110)
-            window.maxSize = NSSize(width: 480, height: 110)
+            window.minSize = NSSize(width: 320, height: 132)
+            window.maxSize = NSSize(width: 480, height: 132)
             window.title = ""
             window.representedURL = nil
             window.titleVisibility = .hidden
@@ -242,14 +249,19 @@ public struct MainSplitView: View {
             window.isMovableByWindowBackground = true
 
             let miniWidth: CGFloat = 340
-            let miniHeight: CGFloat = 110
+            let miniHeight: CGFloat = 132
             let newX = savedWindowFrame.minX
             let newY = savedWindowFrame.maxY - miniHeight
             let newFrame = NSRect(x: newX, y: newY, width: miniWidth, height: miniHeight)
             window.setFrame(newFrame, display: true, animate: true)
         } else {
             window.level = .normal
-            window.collectionBehavior = []
+            if let savedBehavior = savedCollectionBehavior {
+                window.collectionBehavior = savedBehavior
+                savedCollectionBehavior = nil
+            } else {
+                window.collectionBehavior = [.fullScreenPrimary]
+            }
             window.styleMask.remove(.fullSizeContentView)
             window.minSize = NSSize(width: 860, height: 620)
             window.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
@@ -261,83 +273,7 @@ public struct MainSplitView: View {
                 window.setFrame(savedWindowFrame, display: true, animate: true)
                 savedWindowFrame = .zero
             }
-            updateProxyIcon()
-        }
-    }
-
-    private func setupKeyboardMonitor() {
-        guard eventMonitor == nil else { return }
-        eventMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
-
-            // If a text editing view has focus, let it handle typing
-            let targetWindow = event.window ?? NSApp.keyWindow
-            if let firstResponder = targetWindow?.firstResponder {
-                if firstResponder is NSTextView || firstResponder is NSTextField || firstResponder is NSTextInputClient {
-                    return event
-                }
-            }
-
-            // Esc (key code 53) -> exit miniplayer mode if active
-            if event.keyCode == 53 && coordinator.isMiniPlayerMode {
-                coordinator.toggleMiniPlayerMode()
-                return nil
-            }
-
-            // Spacebar (key code 49) -> Play/Pause
-            if event.keyCode == 49 && modifiers.isEmpty {
-                Task { @MainActor in
-                    await coordinator.togglePlayPause()
-                }
-                return nil
-            }
-
-            // Command + Shift Shortcuts
-            if modifiers == [.command, .shift] {
-                if event.keyCode == 15 { // 'R' -> Reload Server
-                    Task { @MainActor in await coordinator.reloadServer() }
-                    return nil
-                }
-            }
-
-            // Command Shortcuts
-            if modifiers == .command {
-                switch event.keyCode {
-                case 46: // 'M' -> Toggle MiniPlayer
-                    coordinator.toggleMiniPlayerMode()
-                    return nil
-                case 124: // Right Arrow -> Next Track
-                    Task { @MainActor in await coordinator.next() }
-                    return nil
-                case 123: // Left Arrow -> Prev Track
-                    Task { @MainActor in await coordinator.previous() }
-                    return nil
-                case 126: // Up Arrow -> Volume +5%
-                    coordinator.stepVolume(delta: coordinator.settings.volumeDelta)
-                    return nil
-                case 125: // Down Arrow -> Volume -5%
-                    coordinator.stepVolume(delta: -coordinator.settings.volumeDelta)
-                    return nil
-                case 15: // 'R' -> Refresh
-                    Task { @MainActor in await coordinator.refreshAll() }
-                    return nil
-                case 3: // 'F' -> Favorites
-                    showingFavorites = true
-                    return nil
-                case 32: // 'U' -> Audio Stream
-                    if coordinator.capabilities.supportsAudioStreams {
-                        coordinator.showingStreamPlayer = true
-                    }
-                    return nil
-                case 43: // ',' -> Settings
-                    showingSettings = true
-                    return nil
-                default:
-                    break
-                }
-            }
-
-            return event
+            updateWindowTitle()
         }
     }
 }

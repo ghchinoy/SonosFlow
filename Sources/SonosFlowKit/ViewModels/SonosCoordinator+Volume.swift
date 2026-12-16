@@ -17,11 +17,11 @@ extension SonosCoordinator {
         guard let target = selectedGroup?.target else { return }
 
         volumeDebounceTask?.cancel()
-        volumeDebounceTask = Task {
+        volumeDebounceTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 100_000_000) // 100ms debounce
-            guard !Task.isCancelled else { return }
+            guard let self = self, !Task.isCancelled else { return }
             do {
-                try await backend.setVolume(target: target, volume: Int(clamped))
+                try await self.backend.setVolume(target: target, volume: Int(clamped))
             } catch {
                 let desc = target.localIP ?? target.groupId ?? "target"
                 AppLogger.shared.warning("Failed to set volume on \(desc): \(error)", category: "COORDINATOR")
@@ -70,11 +70,11 @@ extension SonosCoordinator {
         self.memberVolumes[key] = clamped
 
         memberVolumeDebounceTasks[key]?.cancel()
-        memberVolumeDebounceTasks[key] = Task {
+        memberVolumeDebounceTasks[key] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 100_000_000)
-            guard !Task.isCancelled else { return }
+            guard let self = self, !Task.isCancelled else { return }
             do {
-                try await backend.setPlayerVolume(target: target, volume: Int(clamped))
+                try await self.backend.setPlayerVolume(target: target, volume: Int(clamped))
             } catch {
                 let desc = target.localIP ?? target.playerId ?? key
                 AppLogger.shared.warning("Failed to set member volume on \(desc): \(error)", category: "COORDINATOR")
@@ -87,11 +87,11 @@ extension SonosCoordinator {
         self.memberVolumes[memberIP] = clamped
 
         memberVolumeDebounceTasks[memberIP]?.cancel()
-        memberVolumeDebounceTasks[memberIP] = Task {
+        memberVolumeDebounceTasks[memberIP] = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 100_000_000)
-            guard !Task.isCancelled else { return }
+            guard let self = self, !Task.isCancelled else { return }
             do {
-                try await backend.setPlayerVolume(target: .local(memberIP), volume: Int(clamped))
+                try await self.backend.setPlayerVolume(target: .local(memberIP), volume: Int(clamped))
             } catch {
                 AppLogger.shared.warning("Failed to set member volume on \(memberIP): \(error)", category: "COORDINATOR")
             }

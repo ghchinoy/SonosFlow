@@ -22,6 +22,7 @@ public final class SonosCoordinator: ObservableObject {
     @Published public var isLoadingQueue: Bool = false
     @Published public var isRefreshing: Bool = false
     @Published public var isMiniPlayerMode: Bool = false
+    @Published public var showingFavorites: Bool = false
     @Published public var showingStreamPlayer: Bool = false
     @Published public var showingClearQueueConfirmation: Bool = false
     @Published public var errorMessage: String? = nil
@@ -70,6 +71,9 @@ public final class SonosCoordinator: ObservableObject {
     deinit {
         pollTask?.cancel()
         volumeDebounceTask?.cancel()
+        for task in memberVolumeDebounceTasks.values {
+            task.cancel()
+        }
     }
 
     private func setupMediaManager() {

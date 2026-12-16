@@ -27,7 +27,7 @@ public protocol CloudTokenStore: Sendable {
 }
 
 /// Keychain-backed production token store. Never mirrors tokens into plaintext UserDefaults or files.
-public final class CloudTokenStorage: CloudTokenStore, @unchecked Sendable {
+public final class CloudTokenStorage: CloudTokenStore, Sendable {
     public static let shared = CloudTokenStorage()
 
     private let serviceKey = "com.ghchinoy.SonosFlow.cloudToken"

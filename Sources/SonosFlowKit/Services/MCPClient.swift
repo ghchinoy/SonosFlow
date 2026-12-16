@@ -30,6 +30,7 @@ public actor MCPClient {
     private var stderrPipe: Pipe?
     private var isRunning: Bool = false
     private var pendingRequests: [Int: CheckedContinuation<Data, Error>] = [:]
+    private var timeoutTasks: [Int: Task<Void, Never>] = [:]
     private var requestIdCounter: Int = 0
     private var buffer = Data()
     private var stdoutContinuation: AsyncStream<Data>.Continuation?
@@ -152,6 +153,10 @@ public actor MCPClient {
     private func handleProcessTerminated(exitCode: Int32) {
         AppLogger.shared.warning("mcp-sonos process exited with code \(exitCode)", category: "MCP")
         isRunning = false
+        for (_, task) in timeoutTasks {
+            task.cancel()
+        }
+        timeoutTasks.removeAll()
         for (_, continuation) in pendingRequests {
             continuation.resume(throwing: NSError(domain: "MCPClient", code: -1, userInfo: [NSLocalizedDescriptionKey: "mcp-sonos exited unexpectedly (code \(exitCode))."]))
         }
@@ -179,6 +184,10 @@ public actor MCPClient {
         stderrPipe = nil
         binaryStartedModificationDate = nil
 
+        for (_, task) in timeoutTasks {
+            task.cancel()
+        }
+        timeoutTasks.removeAll()
         for (_, continuation) in pendingRequests {
             continuation.resume(throwing: NSError(domain: "MCPClient", code: -1, userInfo: [NSLocalizedDescriptionKey: "Process stopped."]))
         }
@@ -214,6 +223,7 @@ public actor MCPClient {
                let json = try? JSONSerialization.jsonObject(with: jsonData) as? [String: Any],
                let reqId = json["id"] as? Int,
                let continuation = pendingRequests.removeValue(forKey: reqId) {
+                timeoutTasks.removeValue(forKey: reqId)?.cancel()
                 continuation.resume(returning: jsonData)
             }
         }
@@ -239,9 +249,10 @@ public actor MCPClient {
 
         let data = try JSONSerialization.data(withJSONObject: requestDict, options: [])
 
-        // Schedule timeout watchdog
-        Task { [weak self, reqId] in
+        // Schedule cancellable timeout watchdog
+        timeoutTasks[reqId] = Task { [weak self, reqId] in
             try? await Task.sleep(nanoseconds: UInt64(timeoutSeconds * 1_000_000_000))
+            guard !Task.isCancelled else { return }
             await self?.handleTimeout(reqId: reqId, method: method, timeoutSeconds: timeoutSeconds)
         }
 
@@ -258,6 +269,7 @@ public actor MCPClient {
     }
 
     private func handleTimeout(reqId: Int, method: String, timeoutSeconds: TimeInterval) {
+        timeoutTasks.removeValue(forKey: reqId)
         if let continuation = pendingRequests.removeValue(forKey: reqId) {
             let err = "MCP request '\(method)' (ID: \(reqId)) timed out after \(Int(timeoutSeconds))s"
             AppLogger.shared.error(err, category: "MCP")

@@ -35,7 +35,8 @@ public final class LocalHomectlBackend: SonosBackend, @unchecked Sendable {
 
     public func connect() async throws -> (serverInfo: MCPServerInfo, tools: [MCPTool]) {
         LocalNetworkPermissionTrigger.shared.triggerIfNeeded()
-        let path = await settings.effectiveMcpBinaryPath
+        let configured = await settings.mcpBinaryPath
+        let path = AppSettings.resolveMcpBinaryPath(configuredPath: configured)
         let (info, tools) = try await service.client.initializeAndVerify(binaryPath: path)
         setCapabilities(ServerCapabilities(engine: .local, tools: tools))
         return (info, tools)
