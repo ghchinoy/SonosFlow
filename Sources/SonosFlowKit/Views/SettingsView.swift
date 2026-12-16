@@ -372,6 +372,10 @@ private struct GeneralSettingsTab: View {
                     in: 1...15
                 )
             }
+
+            Section("About") {
+                LabeledContent("Version", value: AppVersion.displayString)
+            }
         }
         .formStyle(.grouped)
         .padding(10)

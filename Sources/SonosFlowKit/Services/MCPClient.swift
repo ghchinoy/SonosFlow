@@ -300,7 +300,7 @@ public actor MCPClient {
                 "capabilities": [:] as [String: Any],
                 "clientInfo": [
                     "name": "SonosFlow",
-                    "version": "1.0.0"
+                    "version": AppVersion.current
                 ]
             ],
             timeoutSeconds: 12.0

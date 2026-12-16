@@ -215,7 +215,7 @@ SonosFlow/
 │       └── main.swift
 │
 └── Tests/
-    └── SonosFlowTests/               # Unit test suite (49 tests with MockSonosService & MockSonosBackend)
+    └── SonosFlowTests/               # Unit test suite (50 tests with MockSonosService & MockSonosBackend)
         └── SonosFlowTests.swift
 ```
 
@@ -251,7 +251,7 @@ SonosFlow/
 ```bash
 make test
 ```
-Executes the full unit test suite (49 tests) using `MockSonosService` and `MockSonosBackend` covering topology candidate failover (Move 2 -> Play:1), null-safe collection decoding, macOS Local Network block detection, stale-IP auto-rescan, polling backoff, multi-page queue pagination (188+ tracks), optimistic mutation rollbacks on server errors, volume jitter debouncing, mute state restoration, preset persistence, engine switching, dynamic schema inspection (`control-bjv`, `control-wqo` enums, & dynamic grouping), shuffle/repeat toggling, off-main MediaPlayer artwork serialization, Keychain/OAuth/URL security invariants, and live cloud JSON fixture parsing.
+Executes the full unit test suite (50 tests) using `MockSonosService` and `MockSonosBackend` covering topology candidate failover (Move 2 -> Play:1), null-safe collection decoding, macOS Local Network block detection, stale-IP auto-rescan, polling backoff, multi-page queue pagination (188+ tracks), optimistic mutation rollbacks on server errors, volume jitter debouncing, mute state restoration, preset persistence, engine switching, dynamic schema inspection (`control-bjv`, `control-wqo` enums, & dynamic grouping), shuffle/repeat toggling, off-main MediaPlayer artwork serialization, version lockstep checks, Keychain/OAuth/URL security invariants, and live cloud JSON fixture parsing.
 
 ### Running the Live Local Spike
 ```bash

@@ -231,7 +231,7 @@ public actor CloudMCPClient {
                 "capabilities": [:] as [String: Any],
                 "clientInfo": [
                     "name": "SonosFlow-macOS",
-                    "version": "1.0.0"
+                    "version": AppVersion.current
                 ]
             ]
         ]

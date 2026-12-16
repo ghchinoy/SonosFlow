@@ -1358,6 +1358,22 @@ final class SonosFlowTests: XCTestCase {
 
         XCTAssertEqual(returnedSize, size)
     }
+
+    func testAppVersionMatchesRootVersionFile() throws {
+        // Ensures root VERSION file and AppVersion.fallback stay in lockstep.
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let repoRootURL = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let versionFileURL = repoRootURL.appendingPathComponent("VERSION")
+        let versionOnDisk = try String(contentsOf: versionFileURL, encoding: .utf8)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        XCTAssertFalse(versionOnDisk.isEmpty)
+        XCTAssertEqual(AppVersion.fallback, versionOnDisk)
+        XCTAssertEqual(AppVersion.current, versionOnDisk)
+    }
 }
 
 // MARK: - Mock Backend Definition

@@ -2,6 +2,7 @@ import Foundation
 import Network
 import CryptoKit
 import AppKit
+import SonosFlowKit
 
 // MARK: - PKCE Utilities
 
@@ -286,7 +287,7 @@ struct SonosOfficialMCPSpike {
                     "capabilities": [:] as [String: Any],
                     "clientInfo": [
                         "name": "SonosFlow-Spike",
-                        "version": "1.0.0"
+                        "version": AppVersion.current
                     ]
                 ]
             ]

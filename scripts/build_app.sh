@@ -12,12 +12,22 @@ fi
 mkdir -p "$DIR/.cache/clang" "$DIR/.cache/tmp"
 SWIFT_BUILD_FLAGS="--disable-sandbox -Xbuild-tools-swiftc -module-cache-path -Xbuild-tools-swiftc $DIR/.cache/clang -Xswiftc -module-cache-path -Xswiftc $DIR/.cache/clang"
 
+APP_VERSION="1.0.0"
+if [ -f "$DIR/VERSION" ]; then
+    APP_VERSION="$(tr -d '[:space:]' < "$DIR/VERSION")"
+fi
+if [ -z "$APP_VERSION" ]; then
+    echo "❌ VERSION file is empty." >&2
+    exit 1
+fi
+APP_BUILD="$(git -C "$DIR" rev-list --count HEAD 2>/dev/null || echo "1")"
+
 if [ "$BUILD_CONFIG" == "release" ]; then
-    echo "🔨 Building SonosFlow (release)..."
+    echo "🔨 Building SonosFlow v${APP_VERSION} (build ${APP_BUILD}, release)..."
     swift build $SWIFT_BUILD_FLAGS -c release --product SonosFlow
     BIN_DIR="$DIR/.build/release"
 else
-    echo "⚡️ Building SonosFlow (debug)..."
+    echo "⚡️ Building SonosFlow v${APP_VERSION} (build ${APP_BUILD}, debug)..."
     swift build $SWIFT_BUILD_FLAGS --product SonosFlow
     BIN_DIR="$DIR/.build/debug"
 fi
@@ -53,7 +63,9 @@ cat <<EOF > "$APP_DIR/Contents/Info.plist"
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>${APP_VERSION}</string>
+    <key>CFBundleVersion</key>
+    <string>${APP_BUILD}</string>
     <key>LSMinimumSystemVersion</key>
     <string>14.0</string>
     <key>NSHighResolutionCapable</key>

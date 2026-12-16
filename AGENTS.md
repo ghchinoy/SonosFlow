@@ -84,6 +84,7 @@ Whenever updating this application, changing backends, or doing maintenance:
      make test && make docs-build && make install
      ```
    - Synchronize test count citations across `README.md`, `docs/user-guide.md`, and `docs/src/content/docs/guides/getting-started.md`.
+   - When cutting a release, bump `VERSION` and `AppVersion.fallback` in lockstep, update `CHANGELOG.md` (Keep a Changelog v1.1.0 + Common Changelog format), and create an annotated git tag `v<VERSION>`.
    - After pushing to `origin main`, watch GitHub Actions deploy using `gh run watch`.
 
 
