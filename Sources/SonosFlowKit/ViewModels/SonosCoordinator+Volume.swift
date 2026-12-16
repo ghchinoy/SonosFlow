@@ -55,11 +55,28 @@ extension SonosCoordinator {
     }
 
     public func refreshMemberVolumes(for group: TopologyGroup) async {
-        for member in group.members {
-            guard let target = memberTarget(for: member, in: group) else { continue }
-            if let vol = try? await backend.getPlayerVolume(target: target) {
-                self.memberVolumes[member.id] = Double(vol)
+        let activeBackend = self.backend
+        let targets: [(String, SonosTarget)] = group.members.compactMap { member in
+            guard let target = memberTarget(for: member, in: group) else { return nil }
+            return (member.id, target)
+        }
+        let fetched = await withTaskGroup(of: (String, Double?).self) { taskGroup in
+            for (memberId, target) in targets {
+                taskGroup.addTask {
+                    let vol = try? await activeBackend.getPlayerVolume(target: target)
+                    return (memberId, vol.map(Double.init))
+                }
             }
+            var results: [String: Double] = [:]
+            for await (memberId, vol) in taskGroup {
+                if let vol = vol {
+                    results[memberId] = vol
+                }
+            }
+            return results
+        }
+        for (memberId, vol) in fetched {
+            self.memberVolumes[memberId] = vol
         }
     }
 

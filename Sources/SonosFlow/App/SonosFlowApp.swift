@@ -120,10 +120,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 @main
 struct SonosFlowApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-    @StateObject private var coordinator = SonosCoordinator()
+    @State private var coordinator = SonosCoordinator()
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some Scene {
-        WindowGroup("SonosFlow", id: "main") {
+        Window("SonosFlow", id: "main") {
             MainSplitView(coordinator: coordinator)
                 .onAppear {
                     appDelegate.coordinatorReference = coordinator
@@ -178,8 +180,13 @@ struct SonosFlowApp: App {
 
                 Divider()
 
-                Button(coordinator.isMiniPlayerMode ? "Exit MiniPlayer" : "MiniPlayer Mode") {
-                    coordinator.toggleMiniPlayerMode()
+                Button(coordinator.isMiniPlayerMode ? "Close MiniPlayer" : "MiniPlayer Window") {
+                    if coordinator.isMiniPlayerMode {
+                        dismissWindow(id: "miniplayer")
+                        openWindow(id: "main")
+                    } else {
+                        openWindow(id: "miniplayer")
+                    }
                 }
                 .keyboardShortcut("m", modifiers: [.command, .shift])
 
@@ -250,6 +257,29 @@ struct SonosFlowApp: App {
         }
 
         #if os(macOS)
+        Window("MiniPlayer", id: "miniplayer") {
+            MiniPlayerView(coordinator: coordinator)
+                .frame(minWidth: 320, maxWidth: 480, minHeight: 132, maxHeight: 132)
+                .background(
+                    WindowAccessor { window in
+                        window.level = .floating
+                        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+                        window.isMovableByWindowBackground = true
+                        window.titleVisibility = .hidden
+                        window.titlebarAppearsTransparent = true
+                        window.styleMask.insert(.fullSizeContentView)
+                    }
+                )
+                .onAppear {
+                    coordinator.isMiniPlayerMode = true
+                }
+                .onDisappear {
+                    coordinator.isMiniPlayerMode = false
+                }
+        }
+        .windowResizability(.contentSize)
+        .defaultSize(width: 360, height: 132)
+
         Settings {
             SettingsView(settings: coordinator.settings, coordinator: coordinator)
         }

@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct TransportBarView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
     @State private var showingGroupVolumes: Bool = false
 
     public init(coordinator: SonosCoordinator) {

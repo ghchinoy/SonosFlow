@@ -1,11 +1,7 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 // SonosFlow - Standalone macOS Sonos Controller powered by homectl MCP
 
 import PackageDescription
-
-let strictConcurrencySettings: [SwiftSetting] = [
-    .enableExperimentalFeature("StrictConcurrency")
-]
 
 let package = Package(
     name: "SonosFlow",
@@ -22,32 +18,27 @@ let package = Package(
     targets: [
         .target(
             name: "SonosFlowKit",
-            path: "Sources/SonosFlowKit",
-            swiftSettings: strictConcurrencySettings
+            path: "Sources/SonosFlowKit"
         ),
         .executableTarget(
             name: "SonosFlowSpike",
             dependencies: ["SonosFlowKit"],
-            path: "Sources/SonosFlowSpike",
-            swiftSettings: strictConcurrencySettings
+            path: "Sources/SonosFlowSpike"
         ),
         .executableTarget(
             name: "SonosOfficialMCPSpike",
             dependencies: ["SonosFlowKit"],
-            path: "Sources/SonosOfficialMCPSpike",
-            swiftSettings: strictConcurrencySettings
+            path: "Sources/SonosOfficialMCPSpike"
         ),
         .executableTarget(
             name: "SonosFlow",
             dependencies: ["SonosFlowKit"],
-            path: "Sources/SonosFlow",
-            swiftSettings: strictConcurrencySettings
+            path: "Sources/SonosFlow"
         ),
         .testTarget(
             name: "SonosFlowTests",
             dependencies: ["SonosFlowKit"],
-            path: "Tests/SonosFlowTests",
-            swiftSettings: strictConcurrencySettings
+            path: "Tests/SonosFlowTests"
         )
     ]
 )

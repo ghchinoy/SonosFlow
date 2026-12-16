@@ -1,40 +1,41 @@
 import Foundation
 import SwiftUI
-import Combine
+import Observation
 
 @MainActor
-public final class SonosCoordinator: ObservableObject {
-    @Published public var serverStatus: MCPServerStatus = .disconnected
-    @Published public var groups: [TopologyGroup] = []
-    @Published public var selectedGroup: TopologyGroup? = nil
-    @Published public var nowPlaying: NowPlayingResult? = nil
-    @Published public var upNextTrack: UpNextTrack? = nil
-    @Published public var queueItems: [QueueItem] = []
-    @Published public var queueTotalMatches: Int = 0
-    @Published public var favorites: [SonosFavorite] = []
-    @Published public var volume: Double = 0.0
-    @Published public var isMuted: Bool = false
-    @Published public var shuffleEnabled: Bool = false
-    @Published public var repeatMode: String = "off"
-    @Published public var crossfadeEnabled: Bool = false
-    @Published public var memberVolumes: [String: Double] = [:]
-    @Published public var groupPlaybackStates: [String: String] = [:]
-    @Published public var isLoadingQueue: Bool = false
-    @Published public var isRefreshing: Bool = false
-    @Published public var isMiniPlayerMode: Bool = false
-    @Published public var showingFavorites: Bool = false
-    @Published public var showingStreamPlayer: Bool = false
-    @Published public var showingClearQueueConfirmation: Bool = false
-    @Published public var errorMessage: String? = nil
-    @Published public var isLocalNetworkBlocked: Bool = false
-    @Published public var capabilities: ServerCapabilities = .localDefault
-    @Published public var backend: any SonosBackend
+@Observable
+public final class SonosCoordinator {
+    public var serverStatus: MCPServerStatus = .disconnected
+    public var groups: [TopologyGroup] = []
+    public var selectedGroup: TopologyGroup? = nil
+    public var nowPlaying: NowPlayingResult? = nil
+    public var upNextTrack: UpNextTrack? = nil
+    public var queueItems: [QueueItem] = []
+    public var queueTotalMatches: Int = 0
+    public var favorites: [SonosFavorite] = []
+    public var volume: Double = 0.0
+    public var isMuted: Bool = false
+    public var shuffleEnabled: Bool = false
+    public var repeatMode: String = "off"
+    public var crossfadeEnabled: Bool = false
+    public var memberVolumes: [String: Double] = [:]
+    public var groupPlaybackStates: [String: String] = [:]
+    public var isLoadingQueue: Bool = false
+    public var isRefreshing: Bool = false
+    public var isMiniPlayerMode: Bool = false
+    public var showingFavorites: Bool = false
+    public var showingStreamPlayer: Bool = false
+    public var showingClearQueueConfirmation: Bool = false
+    public var errorMessage: String? = nil
+    public var isLocalNetworkBlocked: Bool = false
+    public var capabilities: ServerCapabilities = .localDefault
+    public var backend: any SonosBackend
 
     public func toggleMiniPlayerMode() {
         isMiniPlayerMode.toggle()
     }
 
-    public var sonosService: SonosService {
+    public var sonosService: any SonosServiceProtocol {
         if let local = backend as? LocalHomectlBackend {
             return local.service
         }
@@ -43,12 +44,12 @@ public final class SonosCoordinator: ObservableObject {
 
     public let settings: AppSettings
 
-    var pollTask: Task<Void, Never>?
-    var volumeDebounceTask: Task<Void, Never>?
-    var memberVolumeDebounceTasks: [String: Task<Void, Never>] = [:]
-    var lastUserVolumeChangeTime: Date = .distantPast
-    var previousVolume: Double = 20.0
-    var consecutiveDiscoveryFailures: Int = 0
+    @ObservationIgnored var pollTask: Task<Void, Never>?
+    @ObservationIgnored var volumeDebounceTask: Task<Void, Never>?
+    @ObservationIgnored var memberVolumeDebounceTasks: [String: Task<Void, Never>] = [:]
+    @ObservationIgnored var lastUserVolumeChangeTime: Date = .distantPast
+    @ObservationIgnored var previousVolume: Double = 20.0
+    @ObservationIgnored var consecutiveDiscoveryFailures: Int = 0
 
     public init(
         backend: any SonosBackend,
@@ -61,7 +62,7 @@ public final class SonosCoordinator: ObservableObject {
     }
 
     public convenience init(
-        sonosService: SonosService = SonosService(),
+        sonosService: any SonosServiceProtocol = SonosService(),
         settings: AppSettings = .shared
     ) {
         let backend = LocalHomectlBackend(service: sonosService, settings: settings)

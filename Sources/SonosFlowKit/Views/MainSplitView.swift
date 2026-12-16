@@ -2,12 +2,11 @@ import SwiftUI
 import AppKit
 
 public struct MainSplitView: View {
-    @ObservedObject public var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @State private var showingSettings: Bool = false
     @State private var currentWindow: NSWindow? = nil
-    @State private var savedWindowFrame: NSRect = .zero
-    @State private var savedCollectionBehavior: NSWindow.CollectionBehavior? = nil
 
     public init(coordinator: SonosCoordinator) {
         self.coordinator = coordinator
@@ -16,62 +15,17 @@ public struct MainSplitView: View {
     private var trackTitleKey: String {
         let title = coordinator.nowPlaying?.title ?? ""
         let artist = coordinator.nowPlaying?.artist ?? ""
-        return "\(coordinator.isMiniPlayerMode)|\(title)|\(artist)"
+        return "\(title)|\(artist)"
     }
 
     public var body: some View {
-        Group {
-            if coordinator.isMiniPlayerMode {
-                MiniPlayerView(coordinator: coordinator)
-                    .frame(minWidth: 320, maxWidth: .infinity, minHeight: 132, maxHeight: 132)
-            } else {
-                fullSplitView
-                    .frame(minWidth: 860, minHeight: 620)
-            }
-        }
-        .background(
-            WindowAccessor { win in
-                if currentWindow == nil {
-                    currentWindow = win
-                    if coordinator.isMiniPlayerMode {
-                        handleMiniPlayerModeChange(true)
-                    } else {
-                        updateWindowTitle()
-                    }
-                }
-            }
-        )
-        .onChange(of: coordinator.isMiniPlayerMode) { _, isMini in
-            handleMiniPlayerModeChange(isMini)
-        }
-        .onChange(of: trackTitleKey) { _, _ in
-            updateWindowTitle()
-        }
-        .onChange(of: showingSettings) { _, shouldOpen in
-            if shouldOpen {
-                showingSettings = false
-                openSettings()
-            }
-        }
-        .sheet(isPresented: $coordinator.showingFavorites) {
-            FavoritesPopoverView(coordinator: coordinator)
-        }
-        .sheet(isPresented: $coordinator.showingStreamPlayer) {
-            StreamPlayerSheetView(coordinator: coordinator)
-        }
-        .task {
-            if case .disconnected = coordinator.serverStatus {
-                await coordinator.connectAndInitialize()
-            }
-        }
-    }
+        @Bindable var bindableCoordinator = coordinator
 
-    private var fullSplitView: some View {
         NavigationSplitView {
             SpeakerSidebarView(
                 coordinator: coordinator,
-                showingFavorites: $coordinator.showingFavorites,
-                showingStreamPlayer: $coordinator.showingStreamPlayer,
+                showingFavorites: $bindableCoordinator.showingFavorites,
+                showingStreamPlayer: $bindableCoordinator.showingStreamPlayer,
                 showingSettings: $showingSettings
             )
         } detail: {
@@ -148,7 +102,7 @@ public struct MainSplitView: View {
                     // Playback Queue Section
                     QueueListView(
                         coordinator: coordinator,
-                        showingFavorites: $coordinator.showingFavorites
+                        showingFavorites: $bindableCoordinator.showingFavorites
                     )
                     .clipShape(RoundedRectangle(cornerRadius: 12))
                     .overlay(
@@ -158,6 +112,35 @@ public struct MainSplitView: View {
                 }
                 .padding(20)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .frame(minWidth: 860, minHeight: 620)
+        .background(
+            WindowAccessor { win in
+                if currentWindow == nil {
+                    currentWindow = win
+                    updateWindowTitle()
+                }
+            }
+        )
+        .onChange(of: trackTitleKey) { _, _ in
+            updateWindowTitle()
+        }
+        .onChange(of: showingSettings) { _, shouldOpen in
+            if shouldOpen {
+                showingSettings = false
+                openSettings()
+            }
+        }
+        .sheet(isPresented: $bindableCoordinator.showingFavorites) {
+            FavoritesPopoverView(coordinator: coordinator)
+        }
+        .sheet(isPresented: $bindableCoordinator.showingStreamPlayer) {
+            StreamPlayerSheetView(coordinator: coordinator)
+        }
+        .task {
+            if case .disconnected = coordinator.serverStatus {
+                await coordinator.connectAndInitialize()
             }
         }
     }
@@ -191,7 +174,7 @@ public struct MainSplitView: View {
             Spacer()
 
             // MiniPlayer Button
-            Button(action: { coordinator.toggleMiniPlayerMode() }) {
+            Button(action: { openWindow(id: "miniplayer") }) {
                 Image(systemName: "pip.enter")
                     .font(.system(size: 13))
                     .foregroundColor(.secondary)
@@ -199,8 +182,8 @@ public struct MainSplitView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("MiniPlayer Mode (⌘⇧M)")
-            .accessibilityLabel("Enter MiniPlayer mode")
+            .help("Open MiniPlayer Window (⌘⇧M)")
+            .accessibilityLabel("Open MiniPlayer window")
 
             // Master Volume Control Bar
             TransportBarView(coordinator: coordinator)
@@ -210,10 +193,6 @@ public struct MainSplitView: View {
     private func updateWindowTitle() {
         guard let window = currentWindow else { return }
         window.representedURL = nil
-        if coordinator.isMiniPlayerMode {
-            window.title = ""
-            return
-        }
         if let track = coordinator.nowPlaying, let title = track.title, !title.isEmpty {
             if let artist = track.artist, !artist.isEmpty {
                 window.title = "\(title) — \(artist)"
@@ -222,58 +201,6 @@ public struct MainSplitView: View {
             }
         } else {
             window.title = "SonosFlow"
-        }
-    }
-
-    private func handleMiniPlayerModeChange(_ isMini: Bool) {
-        guard let window = currentWindow else { return }
-        if isMini {
-            if window.styleMask.contains(.fullScreen) {
-                window.toggleFullScreen(nil)
-            }
-            if savedWindowFrame == .zero {
-                savedWindowFrame = window.frame
-            }
-            if savedCollectionBehavior == nil {
-                savedCollectionBehavior = window.collectionBehavior
-            }
-            window.level = .floating
-            window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-            window.minSize = NSSize(width: 320, height: 132)
-            window.maxSize = NSSize(width: 480, height: 132)
-            window.title = ""
-            window.representedURL = nil
-            window.titleVisibility = .hidden
-            window.titlebarAppearsTransparent = true
-            window.styleMask.insert(.fullSizeContentView)
-            window.isMovableByWindowBackground = true
-
-            let miniWidth: CGFloat = 340
-            let miniHeight: CGFloat = 132
-            let newX = savedWindowFrame.minX
-            let newY = savedWindowFrame.maxY - miniHeight
-            let newFrame = NSRect(x: newX, y: newY, width: miniWidth, height: miniHeight)
-            window.setFrame(newFrame, display: true, animate: true)
-        } else {
-            window.level = .normal
-            if let savedBehavior = savedCollectionBehavior {
-                window.collectionBehavior = savedBehavior
-                savedCollectionBehavior = nil
-            } else {
-                window.collectionBehavior = [.fullScreenPrimary]
-            }
-            window.styleMask.remove(.fullSizeContentView)
-            window.minSize = NSSize(width: 860, height: 620)
-            window.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
-            window.titleVisibility = .visible
-            window.titlebarAppearsTransparent = false
-            window.isMovableByWindowBackground = false
-
-            if savedWindowFrame != .zero {
-                window.setFrame(savedWindowFrame, display: true, animate: true)
-                savedWindowFrame = .zero
-            }
-            updateWindowTitle()
         }
     }
 }

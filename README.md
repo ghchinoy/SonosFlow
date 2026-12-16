@@ -68,7 +68,7 @@ For a complete deep-dive comparison and protocol analysis, read **[Comparative A
 
 ### System & Build Toolchain
 - **macOS 14 Sonoma** or later
-- **Swift 5.9+** (Xcode or Xcode Command Line Tools: `xcode-select --install`)
+- **Swift 6.0+** (Xcode 16+ or Xcode Command Line Tools: `xcode-select --install`)
 - **Node.js 22.23.4+** and **pnpm 10+** *(optional, only required to build the Starlight docs site locally)*
 
 ### For Local Engine (`homectl-sonos`) [Recommended Default]
@@ -138,7 +138,7 @@ make uninstall
 2. **Control Playback**: Press `Space` to toggle playback, or use `⌘→` / `⌘←` to skip tracks.
 3. **Adjust Volume**: Slide the volume slider or press `⌘↑` / `⌘↓` to adjust master room volume in configurable increments (default 5%). Click the **Individual Speaker Volumes** button on stereo pairs or grouped rooms for per-speaker balancing.
 4. **Switch Queue Tracks** *(Local Engine)*: Double-click any track in the queue (or click its hover play icon) to seek directly to that track.
-5. **Mode A MiniPlayer (`⌘⇧M`)**: Press `⌘⇧M` to morph the window into an always-on-top floating desktop widget that follows you across virtual desktop spaces.
+5. **MiniPlayer Window (`⌘⇧M`)**: Press `⌘⇧M` to open an always-on-top floating MiniPlayer window that follows you across virtual desktop spaces.
 
 ---
 
@@ -151,7 +151,7 @@ make uninstall
   - **Audio Stream Player (`⌘U`)**: Live audio streaming with curated presets (SomaFM, KEXP, BBC 6) and custom saving (Local Engine).
 - **Hardware Media Keys & macOS Control Center**: Integrates with Apple's `MediaPlayer` framework so Mac physical keys (F7, F8, F9), AirPods, and the macOS Now Playing widget control SonosFlow.
 - **Expandable Group Volumes**: Individual speaker volume sliders for stereo pairs and multi-room clusters with independent speaker level balancing.
-- **Mode A Floating MiniPlayer**: Seamlessly morphs the main window between a full split-view layout and a compact floating card (`⌘⇧M`).
+- **Floating MiniPlayer Window**: Dedicated always-on-top floating MiniPlayer window (`⌘⇧M`) that works cleanly alongside Full Screen spaces.
 - **Two-Tier Album Artwork Cache**: Fast in-memory `NSCache` and SHA-256 persistent disk storage (`~/Library/Caches/com.sonosflow.app/Artwork/`) with live cache size management in Settings.
 - **Menu Bar Extra Companion**: Status bar icon for switching rooms, checking now-playing status, adjusting volume, and triggering pinned favorites.
 - **Multi-Group & Stereo-Pair Support**: Discovers and identifies zone coordinators, stereo pairs (e.g. paired Play:1s), and multi-room groups with automatic coordinator IP resolution.
@@ -167,7 +167,7 @@ SonosFlow is organized into a modular Swift Package architecture:
 
 ```text
 SonosFlow/
-├── Package.swift                     # Swift 5.9+ SPM manifest (.macOS(.v14), StrictConcurrency)
+├── Package.swift                     # Swift 6.0 SPM manifest (.macOS(.v14))
 ├── Makefile                          # Build, test, run, app packaging, install, docs, and spike targets
 ├── scripts/
 │   ├── build_app.sh                  # macOS application bundle builder & code-signing helper
@@ -187,7 +187,7 @@ SonosFlow/
 │
 ├── Sources/
 │   ├── SonosFlow/                    # App entry point & NSApplication delegate
-│   │   └── App/SonosFlowApp.swift    # WindowGroup, MenuBarExtra, DockMenu, CommandMenus
+│   │   └── App/SonosFlowApp.swift    # Main & MiniPlayer Windows, Tabbed Settings, MenuBarExtra, DockMenu
 │   │
 │   ├── SonosFlowKit/                 # Core framework library
 │   │   ├── Models/                   # SonosModels, MCPModels, AppSettings, ServerCapabilities
@@ -232,7 +232,7 @@ SonosFlow/
 | `⌘ ↓` | Volume Down | Decrease master volume (-5%) |
 | `⌘ ⌥ ↓` | Mute / Unmute | Toggle volume mute on active room (restores previous level on unmute) |
 | `⌘ U` | Audio Stream | Open Audio Stream Player dialog with presets & custom URLs *(Local Engine)* |
-| `⌘ ⇧ M` | Toggle MiniPlayer | Morph window between full split-view and floating miniplayer |
+| `⌘ ⇧ M` | Toggle MiniPlayer | Open or close the floating MiniPlayer window |
 | `Return` | Play Selected | Play highlighted song in playback queue *(Local Engine)* |
 | `Delete` / `⌫` | Remove Selected | Remove highlighted song from playback queue *(Local Engine)* |
 | `⌘ R` | Refresh Queue | Refresh current playback queue *(Local Engine)* |

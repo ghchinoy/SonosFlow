@@ -1,6 +1,62 @@
 import Foundation
 
-public class SonosService: @unchecked Sendable {
+public protocol SonosServiceProtocol: Sendable {
+    var client: MCPClient { get }
+    func listSpeakers(refresh: Bool) async throws -> [SonosDevice]
+    func getTopology(ip: String) async throws -> TopologyResult
+    func getNowPlaying(ip: String) async throws -> NowPlayingResult
+    func getQueue(ip: String, start: Int, count: Int) async throws -> QueueResult
+    func control(ip: String, action: String, track: Int?, target: String?) async throws
+    func play(ip: String) async throws
+    func pause(ip: String) async throws
+    func next(ip: String) async throws
+    func previous(ip: String) async throws
+    func seekTrack(ip: String, track: Int) async throws
+    func setVolume(ip: String, volume: Int) async throws
+    func adjustVolume(ip: String, delta: Int) async throws
+    func listFavorites(ip: String) async throws -> [SonosFavorite]
+    func playFavorite(ip: String, favoriteId: String) async throws
+    func playStream(ip: String, url: String, title: String?) async throws
+    func removeTrackFromQueue(ip: String, track: Int, count: Int) async throws
+    func reorderQueue(ip: String, startingIndex: Int, numberOfTracks: Int, insertBefore: Int) async throws
+    func reorderToPlayNext(ip: String, track: Int, count: Int) async throws
+    func clearQueue(ip: String) async throws
+    func setShuffle(ip: String, enabled: Bool) async throws
+    func setRepeat(ip: String, mode: String) async throws
+    func setCrossfade(ip: String, enabled: Bool) async throws
+}
+
+public extension SonosServiceProtocol {
+    func listSpeakers(refresh: Bool = false) async throws -> [SonosDevice] {
+        try await listSpeakers(refresh: refresh)
+    }
+
+    func getQueue(ip: String, start: Int = 0, count: Int = 100) async throws -> QueueResult {
+        try await getQueue(ip: ip, start: start, count: count)
+    }
+
+    func control(ip: String, action: String, track: Int? = nil, target: String? = nil) async throws {
+        try await control(ip: ip, action: action, track: track, target: target)
+    }
+
+    func playStream(ip: String, url: String, title: String? = nil) async throws {
+        try await playStream(ip: ip, url: url, title: title)
+    }
+
+    func removeTrackFromQueue(ip: String, track: Int, count: Int = 1) async throws {
+        try await removeTrackFromQueue(ip: ip, track: track, count: count)
+    }
+
+    func reorderQueue(ip: String, startingIndex: Int, numberOfTracks: Int = 1, insertBefore: Int) async throws {
+        try await reorderQueue(ip: ip, startingIndex: startingIndex, numberOfTracks: numberOfTracks, insertBefore: insertBefore)
+    }
+
+    func reorderToPlayNext(ip: String, track: Int, count: Int = 1) async throws {
+        try await reorderToPlayNext(ip: ip, track: track, count: count)
+    }
+}
+
+public final class SonosService: SonosServiceProtocol, Sendable {
     public let client: MCPClient
 
     public init(client: MCPClient = MCPClient()) {

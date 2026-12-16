@@ -2,21 +2,8 @@ import SwiftUI
 import AppKit
 
 public struct SettingsView: View {
-    @ObservedObject var settings: AppSettings
-    @ObservedObject var coordinator: SonosCoordinator
-    @Environment(\.dismiss) private var dismiss
-
-    @State private var pingMessage: String? = nil
-    @State private var isPinging: Bool = false
-    @State private var cloudPingMessage: String? = nil
-    @State private var isCloudPinging: Bool = false
-    @State private var isSigningIn: Bool = false
-    @State private var cloudToken: CloudToken? = nil
-    @State private var recentLogs: String = ""
-    @State private var cacheBytes: Int64 = 0
-    @State private var cacheCount: Int = 0
-    @State private var isBinaryUpdatedOnDisk: Bool = false
-    @State private var resolvedBinaryPath: String = ""
+    public let settings: AppSettings
+    public let coordinator: SonosCoordinator
 
     public init(settings: AppSettings, coordinator: SonosCoordinator) {
         self.settings = settings
@@ -24,68 +11,89 @@ public struct SettingsView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            // Header
-            HStack {
-                Text("Settings")
-                    .font(.headline)
-                Spacer()
-                Button("Done") {
-                    dismiss()
+        TabView {
+            EngineSettingsTab(settings: settings, coordinator: coordinator)
+                .tabItem {
+                    Label("Engine", systemImage: "cpu")
                 }
-                .keyboardShortcut(.defaultAction)
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 14)
-            .background(.ultraThinMaterial)
 
-            Divider()
-
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    // Control Engine Picker
-                    controlEngineSection
-
-                    Divider()
-
-                    if settings.controlEngine == .local {
-                        localEngineSection
-                    } else {
-                        cloudEngineSection
-                    }
-
-                    Divider()
-
-                    // Live Capabilities Inspector
-                    capabilitiesSection
-
-                    Divider()
-
-                    // Preferences
-                    preferencesSection
-
-                    Divider()
-
-                    // Album Artwork Disk Cache
-                    artworkCacheSection
-
-                    Divider()
-
-                    // Diagnostics & Logs
-                    diagnosticsSection
+            GeneralSettingsTab(settings: settings)
+                .tabItem {
+                    Label("General", systemImage: "slider.horizontal.3")
                 }
-                .padding(20)
-            }
+
+            CacheAndLogsSettingsTab()
+                .tabItem {
+                    Label("Cache & Logs", systemImage: "internaldrive")
+                }
         }
-        .frame(width: 560, height: 600)
+        .frame(width: 560, height: 470)
+    }
+}
+
+private struct EngineSettingsTab: View {
+    let settings: AppSettings
+    let coordinator: SonosCoordinator
+
+    @State private var pingMessage: String? = nil
+    @State private var isPinging: Bool = false
+    @State private var cloudPingMessage: String? = nil
+    @State private var isCloudPinging: Bool = false
+    @State private var isSigningIn: Bool = false
+    @State private var cloudToken: CloudToken? = nil
+    @State private var isBinaryUpdatedOnDisk: Bool = false
+    @State private var resolvedBinaryPath: String = ""
+
+    var body: some View {
+        @Bindable var bindableSettings = settings
+
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                // Control Engine Picker
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Sonos Control Engine")
+                        .font(.subheadline.weight(.semibold))
+
+                    Picker("Control Engine", selection: Binding(
+                        get: { settings.controlEngine },
+                        set: { newEngine in
+                            Task {
+                                await coordinator.switchEngine(to: newEngine)
+                                cloudToken = await Task.detached(priority: .utility) {
+                                    CloudTokenStorage.shared.loadToken()
+                                }.value
+                            }
+                        }
+                    )) {
+                        ForEach(ControlEngine.allCases) { engine in
+                            Text(engine.title).tag(engine)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
+                    Text(settings.controlEngine.subtitle)
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                }
+
+                Divider()
+
+                if settings.controlEngine == .local {
+                    localEngineSection(binaryPath: $bindableSettings.mcpBinaryPath)
+                } else {
+                    cloudEngineSection
+                }
+
+                Divider()
+
+                capabilitiesSection
+            }
+            .padding(20)
+        }
         .task {
-            async let logs = AppLogger.shared.getRecentLogsAsync(maxLines: 50)
-            async let token: CloudToken? = Task.detached(priority: .utility) {
+            cloudToken = await Task.detached(priority: .utility) {
                 CloudTokenStorage.shared.loadToken()
             }.value
-            recentLogs = await logs
-            cloudToken = await token
-            await refreshCacheStats()
             if let local = coordinator.backend as? LocalHomectlBackend {
                 isBinaryUpdatedOnDisk = await local.service.client.isBinaryNewerOnDisk()
             }
@@ -98,43 +106,13 @@ public struct SettingsView: View {
         }
     }
 
-    // MARK: - Sections
-
-    private var controlEngineSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Sonos Control Engine")
-                .font(.subheadline.weight(.semibold))
-
-            Picker("Control Engine", selection: Binding(
-                get: { settings.controlEngine },
-                set: { newEngine in
-                    Task {
-                        await coordinator.switchEngine(to: newEngine)
-                        cloudToken = await Task.detached(priority: .utility) {
-                            CloudTokenStorage.shared.loadToken()
-                        }.value
-                    }
-                }
-            )) {
-                ForEach(ControlEngine.allCases) { engine in
-                    Text(engine.title).tag(engine)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            Text(settings.controlEngine.subtitle)
-                .font(.caption2)
-                .foregroundColor(.secondary)
-        }
-    }
-
-    private var localEngineSection: some View {
+    private func localEngineSection(binaryPath: Binding<String>) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Local homectl MCP Server")
                 .font(.subheadline.weight(.semibold))
 
             HStack {
-                TextField("/path/to/homectl/bin/mcp-sonos", text: $settings.mcpBinaryPath)
+                TextField("/path/to/homectl/bin/mcp-sonos", text: binaryPath)
                     .textFieldStyle(.roundedBorder)
 
                 Button("Browse...") {
@@ -154,7 +132,6 @@ public struct SettingsView: View {
                 Button("Restart") {
                     Task {
                         await coordinator.reloadServer()
-                        recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 50)
                     }
                 }
                 .help("Restart Sonos MCP Server (⌘⇧R)")
@@ -306,115 +283,6 @@ public struct SettingsView: View {
         }
     }
 
-    private var preferencesSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Preferences")
-                .font(.subheadline.weight(.semibold))
-
-            HStack {
-                Text("Polling Interval:")
-                    .font(.subheadline)
-                Spacer()
-                Text("\(Int(settings.pollingInterval)) seconds")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundColor(.secondary)
-            }
-
-            Slider(value: $settings.pollingInterval, in: 2.0...10.0, step: 1.0)
-                .controlSize(.small)
-
-            HStack {
-                Text("Volume Step Delta:")
-                    .font(.subheadline)
-                Spacer()
-                Stepper("\(settings.volumeDelta)%", value: $settings.volumeDelta, in: 1...15)
-            }
-        }
-    }
-
-    private var artworkCacheSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("Album Artwork Disk Cache")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Button("Reveal in Finder") {
-                    Task {
-                        await ArtworkCache.shared.revealInFinder()
-                    }
-                }
-                .font(.caption)
-
-                Button("Clear Cache") {
-                    Task {
-                        await ArtworkCache.shared.clearAllCache()
-                        await refreshCacheStats()
-                    }
-                }
-                .font(.caption)
-            }
-
-            HStack {
-                Text("Storage Used:")
-                    .font(.subheadline)
-                    .foregroundColor(.secondary)
-                Spacer()
-                Text("\(cacheBytes.formatted(.byteCount(style: .file))) (\(cacheCount) cover\(cacheCount == 1 ? "" : "s"))")
-                    .font(.subheadline.weight(.medium))
-                    .foregroundColor(.primary)
-            }
-
-            Text("Cached images are stored in ~/Library/Caches/com.sonosflow.app/Artwork/ for instant offline cover art rendering.")
-                .font(.caption2)
-                .foregroundColor(.secondary)
-        }
-    }
-
-    private var diagnosticsSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Diagnostics & Logs")
-                    .font(.subheadline.weight(.semibold))
-                Spacer()
-                Button("Reveal Log") {
-                    AppLogger.shared.revealLogInFinder()
-                }
-                .font(.caption)
-
-                Button("Refresh Logs") {
-                    Task {
-                        recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 50)
-                    }
-                }
-                .font(.caption)
-            }
-
-            ScrollView {
-                Text(recentLogs.isEmpty ? "No recent logs." : recentLogs)
-                    .font(.system(size: 10, design: .monospaced))
-                    .foregroundColor(.secondary)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-            }
-            .frame(height: 120)
-            .background(Color(nsColor: .textBackgroundColor))
-            .overlay(
-                RoundedRectangle(cornerRadius: 6)
-                    .stroke(Color.primary.opacity(0.08), lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 6))
-        }
-    }
-
-    // MARK: - Actions
-
-    private func refreshCacheStats() async {
-        let stats = await ArtworkCache.shared.calculateDiskUsage()
-        self.cacheBytes = stats.bytes
-        self.cacheCount = stats.count
-    }
-
     private func browseForBinary() {
         let panel = NSOpenPanel()
         panel.canChooseFiles = true
@@ -443,7 +311,6 @@ public struct SettingsView: View {
                 pingMessage = "❌ Error: \(error.localizedDescription)"
             }
             isPinging = false
-            recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 50)
         }
     }
 
@@ -477,5 +344,129 @@ public struct SettingsView: View {
             }
             isCloudPinging = false
         }
+    }
+}
+
+private struct GeneralSettingsTab: View {
+    let settings: AppSettings
+
+    var body: some View {
+        @Bindable var bindableSettings = settings
+
+        Form {
+            Section("Playback & Polling") {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Polling Interval")
+                        Spacer()
+                        Text("\(Int(settings.pollingInterval)) seconds")
+                            .foregroundColor(.secondary)
+                    }
+                    Slider(value: $bindableSettings.pollingInterval, in: 2.0...10.0, step: 1.0)
+                        .controlSize(.small)
+                }
+
+                Stepper(
+                    "Volume Step Delta: \(settings.volumeDelta)%",
+                    value: $bindableSettings.volumeDelta,
+                    in: 1...15
+                )
+            }
+        }
+        .formStyle(.grouped)
+        .padding(10)
+    }
+}
+
+private struct CacheAndLogsSettingsTab: View {
+    @State private var recentLogs: String = ""
+    @State private var cacheBytes: Int64 = 0
+    @State private var cacheCount: Int = 0
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            // Album Artwork Disk Cache
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text("Album Artwork Disk Cache")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Reveal in Finder") {
+                        Task { await ArtworkCache.shared.revealInFinder() }
+                    }
+                    .font(.caption)
+
+                    Button("Clear Cache") {
+                        Task {
+                            await ArtworkCache.shared.clearAllCache()
+                            await refreshCacheStats()
+                        }
+                    }
+                    .font(.caption)
+                }
+
+                HStack {
+                    Text("Storage Used:")
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                    Spacer()
+                    Text("\(cacheBytes.formatted(.byteCount(style: .file))) (\(cacheCount) cover\(cacheCount == 1 ? "" : "s"))")
+                        .font(.subheadline.weight(.medium))
+                }
+
+                Text("Cached images are stored in ~/Library/Caches/com.sonosflow.app/Artwork/ for instant offline cover art rendering.")
+                    .font(.caption2)
+                    .foregroundColor(.secondary)
+            }
+
+            Divider()
+
+            // Diagnostics & Logs
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text("Diagnostics & Logs")
+                        .font(.subheadline.weight(.semibold))
+                    Spacer()
+                    Button("Reveal Log") {
+                        AppLogger.shared.revealLogInFinder()
+                    }
+                    .font(.caption)
+
+                    Button("Refresh Logs") {
+                        Task {
+                            recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 80)
+                        }
+                    }
+                    .font(.caption)
+                }
+
+                ScrollView {
+                    Text(recentLogs.isEmpty ? "No recent logs." : recentLogs)
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundColor(.secondary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                }
+                .frame(maxHeight: .infinity)
+                .background(Color(nsColor: .textBackgroundColor))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 6)
+                        .stroke(Color.primary.opacity(0.08), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+            }
+        }
+        .padding(20)
+        .task {
+            recentLogs = await AppLogger.shared.getRecentLogsAsync(maxLines: 80)
+            await refreshCacheStats()
+        }
+    }
+
+    private func refreshCacheStats() async {
+        let stats = await ArtworkCache.shared.calculateDiskUsage()
+        self.cacheBytes = stats.bytes
+        self.cacheCount = stats.count
     }
 }

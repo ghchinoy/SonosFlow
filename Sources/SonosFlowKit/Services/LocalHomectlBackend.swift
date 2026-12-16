@@ -3,7 +3,7 @@ import Foundation
 /// Local edge-first Sonos backend communicating with homectl mcp-sonos via stdio pipe JSON-RPC 2.0.
 public final class LocalHomectlBackend: SonosBackend, @unchecked Sendable {
     public let engine: ControlEngine = .local
-    public let service: SonosService
+    public let service: any SonosServiceProtocol
     public let settings: AppSettings
     private let lock = NSLock()
     private var _capabilities: ServerCapabilities = .localDefault
@@ -15,7 +15,7 @@ public final class LocalHomectlBackend: SonosBackend, @unchecked Sendable {
     }
 
     public init(
-        service: SonosService = SonosService(),
+        service: any SonosServiceProtocol = SonosService(),
         settings: AppSettings
     ) {
         self.service = service
@@ -23,7 +23,7 @@ public final class LocalHomectlBackend: SonosBackend, @unchecked Sendable {
     }
 
     @MainActor
-    public convenience init(service: SonosService = SonosService()) {
+    public convenience init(service: any SonosServiceProtocol = SonosService()) {
         self.init(service: service, settings: .shared)
     }
 

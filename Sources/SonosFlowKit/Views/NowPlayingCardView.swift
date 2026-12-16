@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct NowPlayingCardView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
 
     public init(coordinator: SonosCoordinator) {
         self.coordinator = coordinator

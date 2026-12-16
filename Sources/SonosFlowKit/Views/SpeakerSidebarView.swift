@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct SpeakerSidebarView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
     @Binding var showingFavorites: Bool
     @Binding var showingStreamPlayer: Bool
     @Binding var showingSettings: Bool

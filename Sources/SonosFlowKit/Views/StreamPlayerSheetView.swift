@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 public struct StreamPlayerSheetView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
     @Environment(\.dismiss) private var dismiss
 
     @State private var streamURL: String = ""
@@ -66,8 +66,11 @@ public struct StreamPlayerSheetView: View {
                             Button(action: pasteFromClipboard) {
                                 Image(systemName: "doc.on.clipboard")
                                     .font(.caption)
+                                    .frame(minWidth: 24, minHeight: 24)
+                                    .contentShape(Rectangle())
                             }
                             .help("Paste from Clipboard")
+                            .accessibilityLabel("Paste URL from clipboard")
                         }
 
                         Text("Optional Display Title")
@@ -153,9 +156,12 @@ public struct StreamPlayerSheetView: View {
                                         Image(systemName: "trash")
                                             .font(.caption2)
                                             .foregroundColor(.red.opacity(0.7))
+                                            .frame(minWidth: 24, minHeight: 24)
+                                            .contentShape(Rectangle())
                                     }
                                     .buttonStyle(.plain)
                                     .help("Remove preset")
+                                    .accessibilityLabel("Remove \(preset.title) preset")
                                 }
                                 .padding(.vertical, 4)
                                 .padding(.horizontal, 6)
@@ -236,7 +242,7 @@ public struct StreamPlayerSheetView: View {
                                                 .font(.caption.weight(.medium))
                                                 .lineLimit(1)
                                             Text(stream.url)
-                                                .font(.system(size: 9))
+                                                .font(.system(size: 10))
                                                 .foregroundColor(.secondary)
                                                 .lineLimit(1)
                                         }

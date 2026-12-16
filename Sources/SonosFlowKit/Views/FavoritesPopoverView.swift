@@ -1,7 +1,7 @@
 import SwiftUI
 
 public struct FavoritesPopoverView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
     @Environment(\.dismiss) private var dismiss
 
     public init(coordinator: SonosCoordinator) {

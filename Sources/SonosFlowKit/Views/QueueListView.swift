@@ -2,10 +2,11 @@ import SwiftUI
 import AppKit
 
 public struct QueueListView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
     @Binding var showingFavorites: Bool
     @State private var searchText: String = ""
     @State private var selectedTrackId: String? = nil
+    @State private var cachedFilteredItems: [QueueItem] = []
 
     public init(coordinator: SonosCoordinator, showingFavorites: Binding<Bool>) {
         self.coordinator = coordinator
@@ -21,7 +22,10 @@ public struct QueueListView: View {
     }
 
     private var queueListView: some View {
-        VStack(spacing: 0) {
+        @Bindable var bindableCoordinator = coordinator
+        let visibleItems = isFiltering ? cachedFilteredItems : coordinator.queueItems
+
+        return VStack(spacing: 0) {
             // Queue Header Bar
             headerBar
                 .padding(.horizontal, 16)
@@ -37,7 +41,7 @@ public struct QueueListView: View {
                         .foregroundColor(.accentColor)
                         .font(.caption)
 
-                    Text("Showing \(filteredItems.count) of \(coordinator.queueItems.count) tracks matching \"\(searchText)\"")
+                    Text("Showing \(visibleItems.count) of \(coordinator.queueItems.count) tracks matching \"\(searchText)\"")
                         .font(.caption.weight(.medium))
                         .foregroundColor(.primary)
 
@@ -74,7 +78,7 @@ public struct QueueListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if coordinator.queueItems.isEmpty {
                 emptyQueueView
-            } else if filteredItems.isEmpty {
+            } else if visibleItems.isEmpty {
                 VStack(spacing: 12) {
                     Spacer()
                     Image(systemName: "magnifyingglass")
@@ -93,7 +97,7 @@ public struct QueueListView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $selectedTrackId) {
-                    ForEach(filteredItems) { item in
+                    ForEach(visibleItems) { item in
                         QueueItemRow(
                             item: item,
                             coordinatorIP: coordinator.selectedGroup?.coordinatorIP ?? "",
@@ -121,8 +125,8 @@ public struct QueueListView: View {
                     })
                     .onDelete { indexSet in
                         for idx in indexSet {
-                            if idx < filteredItems.count {
-                                let item = filteredItems[idx]
+                            if idx < visibleItems.count {
+                                let item = visibleItems[idx]
                                 Task { await coordinator.removeQueueItem(item) }
                             }
                         }
@@ -145,9 +149,18 @@ public struct QueueListView: View {
                 }
             }
         }
+        .onAppear {
+            recomputeFilteredItems()
+        }
+        .onChange(of: searchText) { _, _ in
+            recomputeFilteredItems()
+        }
+        .onChange(of: coordinator.queueItems) { _, _ in
+            recomputeFilteredItems()
+        }
         .confirmationDialog(
             "Clear Playback Queue",
-            isPresented: $coordinator.showingClearQueueConfirmation,
+            isPresented: $bindableCoordinator.showingClearQueueConfirmation,
             titleVisibility: .visible
         ) {
             Button("Clear All Tracks", role: .destructive) {
@@ -198,6 +211,7 @@ public struct QueueListView: View {
                             .font(.caption)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Clear queue filter")
                 }
             }
             .padding(.horizontal, 8)
@@ -266,10 +280,13 @@ public struct QueueListView: View {
         !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    private var filteredItems: [QueueItem] {
+    private func recomputeFilteredItems() {
         let clean = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !clean.isEmpty else { return coordinator.queueItems }
-        return coordinator.queueItems.filter { item in
+        guard !clean.isEmpty else {
+            cachedFilteredItems = []
+            return
+        }
+        cachedFilteredItems = coordinator.queueItems.filter { item in
             item.title.localizedCaseInsensitiveContains(clean) ||
             item.artist.localizedCaseInsensitiveContains(clean) ||
             (item.album?.localizedCaseInsensitiveContains(clean) ?? false)

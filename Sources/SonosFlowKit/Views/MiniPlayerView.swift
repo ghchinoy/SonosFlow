@@ -2,7 +2,9 @@ import SwiftUI
 import AppKit
 
 public struct MiniPlayerView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
+    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismissWindow) private var dismissWindow
 
     public init(coordinator: SonosCoordinator) {
         self.coordinator = coordinator
@@ -59,7 +61,8 @@ public struct MiniPlayerView: View {
 
                     // Expand to Full Window Button
                     Button(action: {
-                        coordinator.toggleMiniPlayerMode()
+                        openWindow(id: "main")
+                        dismissWindow(id: "miniplayer")
                     }) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.system(size: 11, weight: .bold))

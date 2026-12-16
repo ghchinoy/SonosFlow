@@ -2,7 +2,7 @@ import SwiftUI
 import AppKit
 
 public struct MenuBarView: View {
-    @ObservedObject var coordinator: SonosCoordinator
+    public let coordinator: SonosCoordinator
     @Environment(\.openWindow) private var openWindow
 
     public init(coordinator: SonosCoordinator) {
@@ -180,8 +180,8 @@ public struct MenuBarView: View {
                 Spacer()
 
                 Button("Miniplayer") {
-                    coordinator.isMiniPlayerMode = true
-                    openMainWindow()
+                    NSApp.activate()
+                    openWindow(id: "miniplayer")
                 }
                 .font(.caption)
                 .buttonStyle(.plain)

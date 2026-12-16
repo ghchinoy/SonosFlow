@@ -65,10 +65,26 @@ extension SonosCoordinator {
                 self.groups = topology.groups
                 AppLogger.shared.log("Discovered \(topology.groups.count) Sonos cloud groups", category: "COORDINATOR")
 
-                for group in topology.groups {
-                    if let np = try? await backend.getNowPlaying(target: group.target) {
-                        self.groupPlaybackStates[group.id] = np.state
+                let activeBackend = self.backend
+                let cloudStates = await withTaskGroup(of: (String, String?).self) { groupTask in
+                    for group in topology.groups {
+                        let gid = group.id
+                        let target = group.target
+                        groupTask.addTask {
+                            let state = try? await activeBackend.getNowPlaying(target: target).state
+                            return (gid, state)
+                        }
                     }
+                    var results: [String: String] = [:]
+                    for await (gid, state) in groupTask {
+                        if let state = state {
+                            results[gid] = state
+                        }
+                    }
+                    return results
+                }
+                for (gid, state) in cloudStates {
+                    self.groupPlaybackStates[gid] = state
                 }
 
                 if let savedId = settings.selectedGroupId, let matched = topology.groups.first(where: { $0.id == savedId }) {
@@ -183,12 +199,26 @@ extension SonosCoordinator {
             self.consecutiveDiscoveryFailures = 0
             AppLogger.shared.log("Discovered \(topology.groups.count) Sonos groups", category: "COORDINATOR")
 
-            for group in topology.groups {
-                if let coordIP = group.coordinatorIP {
-                    if let np = try? await sonosService.getNowPlaying(ip: coordIP) {
-                        self.groupPlaybackStates[group.id] = np.state
+            let svc = self.sonosService
+            let localStates = await withTaskGroup(of: (String, String?).self) { groupTask in
+                for group in topology.groups {
+                    guard let coordIP = group.coordinatorIP else { continue }
+                    let gid = group.id
+                    groupTask.addTask {
+                        let state = try? await svc.getNowPlaying(ip: coordIP).state
+                        return (gid, state)
                     }
                 }
+                var results: [String: String] = [:]
+                for await (gid, state) in groupTask {
+                    if let state = state {
+                        results[gid] = state
+                    }
+                }
+                return results
+            }
+            for (gid, state) in localStates {
+                self.groupPlaybackStates[gid] = state
             }
 
             if let savedId = settings.selectedGroupId, let matched = topology.groups.first(where: { $0.id == savedId }) {

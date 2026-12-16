@@ -1413,7 +1413,8 @@ class MockSonosBackend: SonosBackend, @unchecked Sendable {
 
 // MARK: - Mock Service Definition
 
-class MockSonosService: SonosService, @unchecked Sendable {
+final class MockSonosService: SonosServiceProtocol, @unchecked Sendable {
+    let client: MCPClient = MCPClient()
     var speakersToReturn: [SonosDevice] = []
     var refreshedSpeakersToReturn: [SonosDevice]? = nil
     var listSpeakersRefreshCount: Int = 0
@@ -1427,7 +1428,7 @@ class MockSonosService: SonosService, @unchecked Sendable {
     var lastSetVolume: Int?
     var lastRemovedTrack: Int?
 
-    override func listSpeakers(refresh: Bool = false) async throws -> [SonosDevice] {
+    func listSpeakers(refresh: Bool) async throws -> [SonosDevice] {
         if refresh {
             listSpeakersRefreshCount += 1
             if let refreshed = refreshedSpeakersToReturn {
@@ -1437,7 +1438,7 @@ class MockSonosService: SonosService, @unchecked Sendable {
         return speakersToReturn
     }
 
-    override func getTopology(ip: String) async throws -> TopologyResult {
+    func getTopology(ip: String) async throws -> TopologyResult {
         if topologyFailIPs.contains(ip) {
             let msg = topologyErrorMessage ?? "Simulated failure for \(ip)"
             throw NSError(domain: "Mock", code: 500, userInfo: [NSLocalizedDescriptionKey: msg])
@@ -1448,31 +1449,50 @@ class MockSonosService: SonosService, @unchecked Sendable {
         throw NSError(domain: "Mock", code: 404, userInfo: nil)
     }
 
-    override func getNowPlaying(ip: String) async throws -> NowPlayingResult {
+    func getNowPlaying(ip: String) async throws -> NowPlayingResult {
         return nowPlayingToReturn ?? NowPlayingResult(ip: ip, state: "PLAYING", volume: 20)
     }
 
-    override func getQueue(ip: String, start: Int = 0, count: Int = 100) async throws -> QueueResult {
+    func getQueue(ip: String, start: Int, count: Int) async throws -> QueueResult {
         if let batch = queueBatches[start] {
             return batch
         }
         return QueueResult(items: [], returned: 0, totalMatches: 0, startIndex: start)
     }
 
-    override func setVolume(ip: String, volume: Int) async throws {
+    func control(ip: String, action: String, track: Int?, target: String?) async throws {}
+    func play(ip: String) async throws {}
+    func pause(ip: String) async throws {}
+    func next(ip: String) async throws {}
+    func previous(ip: String) async throws {}
+    func seekTrack(ip: String, track: Int) async throws {}
+
+    func setVolume(ip: String, volume: Int) async throws {
         lastSetVolume = volume
     }
 
-    override func removeTrackFromQueue(ip: String, track: Int, count: Int = 1) async throws {
+    func adjustVolume(ip: String, delta: Int) async throws {}
+    func listFavorites(ip: String) async throws -> [SonosFavorite] { [] }
+    func playFavorite(ip: String, favoriteId: String) async throws {}
+    func playStream(ip: String, url: String, title: String?) async throws {}
+
+    func removeTrackFromQueue(ip: String, track: Int, count: Int) async throws {
         if shouldFailRemove {
             throw NSError(domain: "Mock", code: 500, userInfo: [NSLocalizedDescriptionKey: "Simulated removal failure"])
         }
         lastRemovedTrack = track
     }
 
-    override func clearQueue(ip: String) async throws {
+    func reorderQueue(ip: String, startingIndex: Int, numberOfTracks: Int, insertBefore: Int) async throws {}
+    func reorderToPlayNext(ip: String, track: Int, count: Int) async throws {}
+
+    func clearQueue(ip: String) async throws {
         if shouldFailClear {
             throw NSError(domain: "Mock", code: 500, userInfo: [NSLocalizedDescriptionKey: "Simulated clear failure"])
         }
     }
+
+    func setShuffle(ip: String, enabled: Bool) async throws {}
+    func setRepeat(ip: String, mode: String) async throws {}
+    func setCrossfade(ip: String, enabled: Bool) async throws {}
 }

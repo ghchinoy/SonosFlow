@@ -1,8 +1,9 @@
 import Foundation
-import Combine
+import Observation
 
 @MainActor
-public final class AppSettings: ObservableObject {
+@Observable
+public final class AppSettings {
     public static let shared = AppSettings()
 
     private enum Keys {
@@ -15,29 +16,29 @@ public final class AppSettings: ObservableObject {
         static let customPresets = "sonosflow_custom_presets"
     }
 
-    private let defaults: UserDefaults
+    @ObservationIgnored private let defaults: UserDefaults
 
-    @Published public var controlEngine: ControlEngine {
+    public var controlEngine: ControlEngine {
         didSet { defaults.set(controlEngine.rawValue, forKey: Keys.controlEngine) }
     }
 
-    @Published public var mcpBinaryPath: String {
+    public var mcpBinaryPath: String {
         didSet { defaults.set(mcpBinaryPath, forKey: Keys.mcpBinaryPath) }
     }
 
-    @Published public var selectedGroupId: String? {
+    public var selectedGroupId: String? {
         didSet { defaults.set(selectedGroupId, forKey: Keys.selectedGroupId) }
     }
 
-    @Published public var pollingInterval: Double {
+    public var pollingInterval: Double {
         didSet { defaults.set(pollingInterval, forKey: Keys.pollingInterval) }
     }
 
-    @Published public var volumeDelta: Int {
+    public var volumeDelta: Int {
         didSet { defaults.set(volumeDelta, forKey: Keys.volumeDelta) }
     }
 
-    @Published public var recentStreams: [SavedStream] {
+    public var recentStreams: [SavedStream] {
         didSet {
             if let data = try? JSONEncoder().encode(recentStreams) {
                 defaults.set(data, forKey: Keys.recentStreams)
@@ -45,7 +46,7 @@ public final class AppSettings: ObservableObject {
         }
     }
 
-    @Published public var customPresets: [SavedStream] {
+    public var customPresets: [SavedStream] {
         didSet {
             if let data = try? JSONEncoder().encode(customPresets) {
                 defaults.set(data, forKey: Keys.customPresets)
